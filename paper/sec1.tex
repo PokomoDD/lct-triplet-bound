@@ -1,0 +1,94 @@
+\section{Introduction and Positioning}
+
+\subsection{Biological problem and prior art}
+
+Given two rooted binary phylogenetic trees $T_1$ and $T_2$ on the same set $L$ of $n$ leaf labels ($|L|=n$), every three-element subset $\{a,b,c\}\subseteq L$ induces a rooted three-leaf topology (a \emph{rooted triplet}) in $T_1$ and one in $T_2$. Let $C(T_1,T_2)$ denote the number of three-leaf subsets inducing the same topology in both trees. The \emph{rooted triplet distance} $d_{\mathrm{trip}}(T_1,T_2)$ counts the number of three-leaf subsets inducing different topologies; for rooted binary trees it satisfies the exact identity
+\[
+d_{\mathrm{trip}}(T_1,T_2) \;=\; \binom{n}{3} - C(T_1,T_2)
+\]
+(see Section~\ref{sec:triplet-identity} for a short proof and comparison with Sand et al.'s notation \cite{SandEtAl2013Biology}). Thus counting common triplets and computing the triplet distance between binary trees differ only by the constant $\binom{n}{3}$.
+
+Single-logarithm algorithms for triplet and quartet distances are \textbf{not new}. Table~\ref{tab:prior-art} summarizes the prior art relevant to our positioning.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}p{4.1cm}p{2.6cm}p{7.2cm}@{}}
+\toprule
+Method / reference & Complexity & Scope and remarks \\
+\midrule
+Brodal, Fagerberg, Mailund, Pedersen, Sand (SODA 2013) \cite{BrodalEtAl2013SODA} & $O(n\log n)$ triplet & Trees of \emph{arbitrary degree}; uses hierarchical decomposition trees (HDT), extended smaller-half trick, contraction and extraction. \\
+\addlinespace
+Brodal, Fagerberg, Pedersen (Algorithmica 2004) \cite{BrodalFagerbergPedersen2004} & $O(n\log n)$ quartet & Unrooted binary trees. Sand et al. \cite{SandEtAl2013Biology} explicitly note that with little work it can be modified to compute rooted binary triplet distance in $O(n\log n)$. \\
+\addlinespace
+Sand, Brodal, Fagerberg, Pedersen, Mailund (BMC Bioinformatics 2013) \cite{SandEtAl2013BMC} & $O(n\log^2 n)$ triplet & Practical HDT algorithm specialized to binary trees; reported faster than the general $O(n\log n)$ algorithm on measured binary instances in that paper. \\
+\addlinespace
+Sand et al. (\textit{Biology} 2013 survey) \cite{SandEtAl2013Biology} & survey & Definitions, triplet/quartet identities, and survey of algorithms for binary and general trees. \\
+\addlinespace
+Top trees and static top trees \cite{AlstrupEtAl2005TopTrees,HolmRotenbergRyhl2023SplayTopTrees,NyaanABC351G,NyaanABC460G,Sktn0089StaticTopTree} & $O(n\log n)$ companion & Classical top trees \cite{AlstrupEtAl2005TopTrees}, splay top trees \cite{HolmRotenbergRyhl2023SplayTopTrees}; static top trees originated in competitive programming (attributed to \code{noshi91}, 2021, in \cite{NyaanABC460G}; see also \cite{NyaanABC351G}) with template-aligned sparse merging documented in \cite{Sktn0089StaticTopTree}. Our companion static-top-tree program \nolinkurl{src/triplet_toptree.cpp} achieves $O(n\log n)$ independently (\nolinkurl{notes/PROJECT_NOTES_toptree.md}). \\
+\bottomrule
+\end{tabular}
+\caption{Prior art for triplet/quartet distances and top-tree methods. None of our claims contradict or supersede these results.}
+\label{tab:prior-art}
+\end{table}
+
+In the human author's own words (verbatim Chinese recorded in \nolinkurl{notes/PROVENANCE_AND_CONTRIBUTIONS.md}):
+\begin{quote}
+\emph{``Common-triplet counting already had two single-log approaches---HDT and static top trees (a paper from a few years back). And this LCT approach was implemented by you (the AI). I never claimed to be the first to achieve single-log. I only wanted to come up with this completely different LCT approach, and I was surprised that nobody had proved its complexity.''}
+\end{quote}
+
+\subsection{What this preprint proves, and what it does not prove}
+
+The algorithm analyzed here (called \textbf{v3} in the research notes, implemented in \nolinkurl{src/final_triplet.cpp} and mirrored in \nolinkurl{src/triplet_agg.py}) maintains a link-cut tree \cite{SleatorTarjan1983} over a compressed virtual tree of active leaves in $T_2$ while inserting light-component leaves of $T_1$ in batches ordered by depth-first number (\dfn) in $T_2$. Its conceptual idea was proposed by the human author and implemented in code by AI assistants (Section~\ref{sec:provenance}). Standard LCT potential analysis yields only an $O(n\log^2 n)$ worst-case bound.
+
+Our main statement is:
+\begin{theorem}[Main result, exact scope stated in Section~\ref{sec:closing}]\label{thm:main}
+Let $T_{\max}(n)$ denote the worst-case running time of algorithm v3 over all pairs of rooted binary trees on $n$ identically labeled leaves and all leaf label permutations (with deterministic algorithm rules fixed as in \nolinkurl{src/final_triplet.cpp}), in the pointer model with expected/amortized $O(1)$ hash-table operations. Assume Imported Propositions~\ref{imp:basic-budgets}, \ref{imp:eq18}, \ref{imp:eq25}, \ref{imp:eq85}, and \ref{imp:eq174} from the research notes, and the external Lean-verified splay pattern-avoidance theorem \nolinkurl{exists_splaySeqRotations_le_of_avoidsPattern} \cite{Zhou2026PatternLinearCSLF,Zhou2026DynamicallySuboptimal}. Then for $n\ge 3$,
+\[
+T_{\max}(n) = \Theta(n\log n).
+\]
+Scanning $S$ input characters independently adds $O(S)$.
+\end{theorem}
+
+Explicit non-claims:
+\begin{itemize}
+  \item \textbf{No first-single-log claim.} $O(n\log n)$ triplet distance was already known via HDT \cite{BrodalEtAl2013SODA} and via adapting quartet algorithms \cite{BrodalFagerbergPedersen2004,SandEtAl2013Biology}. Only the complexity of this specific LCT algorithm is settled.
+  \item \textbf{No dynamic optimality assumption.} We never assume that splay trees (or general BSTs) are dynamically optimal, nor do we assume the BST dynamic finger conjecture for LCT auxiliary trees. Dynamic finger bounds are used \emph{only} for the external \code{DfnSplay} structure, where the theorem of Cole \cite{Cole2000} (also exposited in \cite{Dong2018}) applies to a standard splay tree under standard splay insertions.
+  \item \textbf{Not a fully formalized proof.} Two blocks of external machinery are used rather than re-derived from axioms here: the LCT-side accounting propositions from \nolinkurl{notes/} (not Lean-formalized, AI-generated research notes), and a Lean~4 splay linearity theorem whose upstream provenance is explicitly \emph{unrefereed AI-generated Lean 4 formalization} \cite{Zhou2026DynamicallySuboptimal}. For the latter we provide kernel recompilation and integrity/axiom audits performed locally (Section~\ref{sec:lean}); for the former we provide exact statement quantifiers, constant-fixing order, and line-level pointers to the original note passages so a reader or referee can audit the gap without searching thousands of lines blindly.
+\end{itemize}
+
+\subsection{Epistemic map of the paper}
+
+Table~\ref{tab:epistemic} lists every major block and its exact status. Throughout the paper, statements labeled \textbf{Imported Proposition} are \emph{assumed from the research notes} and are not proved from scratch in this manuscript; statements labeled \textbf{Lemma}, \textbf{Theorem}, or \textbf{Proposition} (without ``Imported'') are proved in this paper (with finite pointer identities additionally checked by runnable scripts).
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}p{4.6cm}p{3.5cm}p{6.2cm}@{}}
+\toprule
+Component & Status & Where treated / proved \\
+\midrule
+Combinatorial reduction from $C(T_1,T_2)$ to per-event triples & Proved here & Theorem~\ref{thm:event-sum} (matches \code{--ref} in code) \\
+Non-LCT work, external \code{DfnSplay}, LCT path-parent climbs $H$, $Q=O(K+H)$ & \textbf{Imported} from \code{PROJECT\_NOTES.md} \S\S2--5 & Imported Proposition~\ref{imp:basic-budgets} (\S\ref{sec:basic-budgets}); proof sketches and formulas summarized, details in notes \\
+Double-rotation bounds (18), (25), (85) and encoding (174) & \textbf{Imported} (ASTRA notes) & Imported Propositions~\ref{imp:eq18}, \ref{imp:eq25}, \ref{imp:eq85}, \ref{imp:eq174} (\S\ref{sec:lct-imports}) with exact ASTRA section/line numbers \\
+Simulation on a fixed tree by standard splay; Eq.~(165), (167), (168), $P\le \rot(W)$, $t,l=O(m+q)$ & Proved here following ASTRA \S\S95--97 & Lemmas/Theorems in Sections~\ref{sec:sim-single} and \ref{sec:sim-sentinels}; finite pointer primitives also tested in \nolinkurl{verification/check_proof_primitives.py} \\
+Complete word $W$ avoids $\pi=(213[312645])[1234]$ ($|\pi|=72$) & Proved in full here & Section~\ref{sec:patterns} (ASTRA \S107); includes complete two-case substitution proof \\
+Linearity of splay for $\pi$-avoiding words of length $t$ & \textbf{External Lean 4 theorem} (kernel-checked locally) & Section~\ref{sec:lean}; exact Lean statement, provenance caveats, local build/axiom/closure/differential audits \\
+Length normalization $\rot(W)\le C_s\max\{t,l\}$ & Proved here & Section~\ref{sec:length-norm} (Eq.~(189)) \\
+Local-splay linearity (192) and closing algebra (193) to $R=O(N)$ & Proved here (using imports above) & Section~\ref{sec:closing} \\
+Lower bound $\Omega(n\log n)$ and tight bound (194) & Proved here & Section~\ref{sec:lower-bound} \\
+\bottomrule
+\end{tabular}
+\caption{Epistemic status of every component of the proof.}
+\label{tab:epistemic}
+\end{table}
+
+\subsection{Proof idea in four paragraphs}
+
+First, the LCT execution is decomposed into batches $u$ indexed by internal nodes of $T_1$ (in post-order of a heavy/light decomposition). Let $k_u$ be the number of light leaves inserted in batch $u$, $K=\sum_u k_u \le n\lfloor\log_2 n\rfloor$, and $N=n\log_2(2+n)$. All non-LCT work, external \code{DfnSplay} work, LCT path-parent climbs ($H$), splay call count ($Q=O(K+H)=O(N)$), and terminal single zigs ($Z\le Q$) are already bounded by $O(N)$ in \code{PROJECT\_NOTES.md}. The only unbounded term in the running time is the total number $R$ of real rotations inside LCT auxiliary splay trees (equivalently, up to additive $O(N)$, the double-rotation rotation count $R_{\mathrm{pair}}$). A previous reduction in the notes (Eqs.~(18), (25), (85), (80)) brings $R$ down to an inequality $R\le c_0 N + c_1(V+X)$ involving path-union sizes $V$ and residual right-right pair costs $X$, together with $V\le \delta R + c_\delta N$ for any pre-fixed $\delta>0$.
+
+Second, the residual $X$ is encoded into a non-shared algebraic expression built from three operations on binary search trees: introduce an initial tree, $\JOIN(A,d,B)$ under a fresh root identity $d$ (without splaying), and $\CUT(A,x)$ (splay $x$ bottom-up and keep its strict left subtree). If $m$ counts all issued identities (initial material, join roots, temporary slot targets) and $q$ counts cuts, Eq.~(174) from the notes gives a single non-shared expression of size $L_I=m+q=O(N+V)$ whose local CUT splay rotation sum $P_I$ satisfies $X\le P_I+O(N+V)$. Thus bounding $P_I$ by $O(m+q)$ uniformly is the key subproblem.
+
+Third, that local-splay subproblem is solved by an exact pointer-level simulation on \emph{one fixed binary search tree} with no insertions, deletions, or external rotations: each local CUT splay and each boundary repair is replaced by ordinary bottom-up splays on the full tree, using two upper sentinel keys $b<c$ and short access sequences listed in Table~\ref{tab:sim-accesses}. The resulting complete access word $W$ (length $l=O(m+q)$, initial tree key count $t=O(m+q)$) satisfies $P_I\le \rot_{\mathrm{splay}}(W)$. Crucially, we do \emph{not} delete accesses or appeal to subsequence monotonicity of splay cost: we prove directly that $W$ itself avoids the fixed length-72 permutation $\pi=(213[312645])[1234]$ by splitting each access into three color classes $H,L,G$ with $H\in\Av(213)$, $L\in\Av(312645)$, and $G\in\Av(1234)$, and applying an interleaving substitution lemma for pattern avoidance.
+
+Fourth, the external Lean theorem states that for every fixed pattern size $s$ there is a constant $C_s$ such that any ordered BST on $t$ keys, accessed by a length-$t$ word using only keys of the tree and avoiding $\pi$, suffers at most $C_s t$ splay rotations. Length normalization bridges $l\ne t$ and yields $\rot(W)\le C_{72}\max\{t,l\}=O(m+q)$, hence $P_I=O(L_I)=O(N+V)$ and $X=O(N+V)$. Substituting into Eq.~(25) gives $R\le c_2 N + c_3 V$ for fixed $c_2,c_3>0$. Only \emph{after} $c_2,c_3$ are fixed do we choose $\delta=1/(2c_3)$ in $V\le\delta R+c_\delta N$, obtaining $R\le \tfrac12 R + O(N)$ and hence $R=O(N)$. A matching $\Omega(n\log n)$ lower bound on light-leaf insertions in a perfect (or near-perfect) $T_1$ completes $\Theta(n\log n)$.

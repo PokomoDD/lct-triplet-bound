@@ -1,0 +1,112 @@
+\section{Problem Statement, Cost Model, and the Algorithm}\label{sec:problem}
+
+\subsection{Triplets, common-triplet count, and distance}\label{sec:triplet-identity}
+
+Let $T_1$ and $T_2$ be rooted binary trees whose leaf sets are both $L$ with $|L|=n$, carrying the same set of $n$ distinct leaf labels. Every internal node of a rooted binary tree has exactly two children. For distinct leaves $a,b,c\in L$, their \emph{top LCA} in $T$ is $u=\LCA_T(a,b,c)$. Because $T$ is binary, exactly two of the three leaves lie in one child subtree of $u$ and the third lies in the other child subtree (if all three lay in the same child subtree, their LCA would be strictly below $u$). Thus each unordered triple $\{a,b,c\}$ induces a unique resolved rooted triplet: either $ab\mid c$, $ac\mid b$, or $bc\mid a$, according to which pair has LCA strictly deeper than $\LCA_T(a,b,c)$ (equivalently, which pair lies in a common child subtree of $u$).
+
+Define
+\[
+A(T_1,T_2) \;=\; \#\{\{a,b,c\}\subseteq L : \text{the induced rooted triplets in } T_1 \text{ and } T_2 \text{ are identical}\}.
+\]
+Our program outputs $C(T_1,T_2):=A(T_1,T_2)$. In the notation of Sand et al.\ \cite{SandEtAl2013Biology}, for binary trees the unresolved triplet count is zero, and the differing-triplet count is $B+C+D = d_{\mathrm{trip}}(T_1,T_2)$; since there are $\binom{n}{3}$ triples in total, we immediately obtain
+\[
+d_{\mathrm{trip}}(T_1,T_2) \;=\; \binom{n}{3} - C(T_1,T_2).
+\]
+A concrete sanity check: at $n=131{,}072=2^{17}$, $\binom{n}{3}=375{,}299{,}645{,}472{,}768$, and for independently permuted random labels the expected fraction of agreeing triples is close to $1/3$ ($\binom{n}{3}/3 = 125{,}099{,}881{,}824{,}256$). Our two $n=131{,}072$ cross-checks gave $125{,}098{,}070{,}687{,}773$ and $125{,}105{,}571{,}749{,}768$, both within $0.006\%$ of $\binom{n}{3}/3$.
+
+\subsection{Input format and program interface}
+
+The authoritative implementation is \nolinkurl{src/final_triplet.cpp} (C++17), with a standard-library-only Python mirror \nolinkurl{src/triplet_agg.py} that follows the same algorithmic specification. Their executable code and semantics are identical to the research implementations (on the published copy of \nolinkurl{src/final_triplet.cpp}, one local compiler path inside a top comment was replaced by plain \code{g++} on the same line, changing no line numbers or semantics); their SHA-256 hashes are asserted by \nolinkurl{tests/run_correctness.py} (Section~\ref{sec:repro}).
+
+\paragraph{Newick grammar.} Each program reads two Newick strings sequentially from standard input. Parsing in \code{final\_triplet.cpp} (\code{parseNewick}) obeys:
+\begin{itemize}
+  \item Whitespace characters \code{' '}, \code{'\textbackslash t'}, \code{'\textbackslash r'}, \code{'\textbackslash n'} are skipped between tokens.
+  \item \code{(} and \code{,} separate children; each \code{)} pops two subtrees and creates a binary internal node. Hence input trees must be \emph{rooted binary} Newick trees.
+  \item After an internal node's \code{)} and after a leaf label, an optional internal label and an optional branch length introduced by \code{:} are skipped up to the next delimiter among whitespace, \code{,}, \code{)}, \code{;}.
+  \item A leaf label is a maximal nonempty run of characters excluding whitespace and \code{( ) , : ;}. Labels are matched by exact string equality (arbitrary multi-character strings, e.g.\ \code{leaf1027}).
+  \item Each tree ends with \code{;}.
+\end{itemize}
+If the two trees have different leaf counts, if a leaf label is missing in $T_2$, or if a leaf of $T_1$ maps to an internal node of $T_2$, \code{final\_triplet.cpp} aborts with a fatal error on stderr (return code $2$). If $n<3$, the output is $0$ (since $\binom{n}{3}=0$). On valid inputs the program prints the single integer $C(T_1,T_2)$ to \code{stdout}. Diagnostics go to \code{stderr} unless suppressed by \code{--quiet}.
+
+\paragraph{Built-in verification flags (unchanged source).}
+\begin{itemize}
+  \item \code{--quiet}: suppress stderr output.
+  \item \code{--ref}: additionally run a naive $O(|H||B|)$-style reference per event (\code{NaiveRef::event} in the source, directly evaluating the per-event formula \eqref{eq:naive-event} below by scanning all $T_2$ nodes); prints \code{ref=... decorDiff=...} and returns exit code $3$ on mismatch.
+  \item \code{--check}: assert compressed-edge length (\code{elen}) closure invariants on small/medium instances.
+  \item \code{--check2}: assert after every event that single-count aggregates account for each structure leaf exactly once (prints \code{CHECK2: aggregate invariant failures 0} on success).
+\end{itemize}
+We also include \nolinkurl{src/triplet_toptree.cpp}, an independent static-top-tree implementation that prints the same quantity $C(T_1,T_2)$ (option \code{--stats} prints template depth/pool statistics to stderr). Because that file calls \code{assert} without including \code{<cassert>}, compile it on GCC with \code{-include cassert} so its bytes remain unmodified. Our complexity theorem and proof do \emph{not} depend on the top-tree program; it is used only as an independent cross-check oracle.
+
+\subsection{Cost model and worst-case quantifiers}
+
+We use the cost model of \code{PROJECT\_NOTES.md} and ASTRA \S108.3 (lines 4747--4755):
+\begin{enumerate}
+  \item \textbf{Pointer/node model.} Allocating a node from the program's object pools, reading or writing a pointer field, comparing keys or integer identifiers, and executing a single tree rotation each cost $O(1)$.
+  \item \textbf{Hash tables.} Hash maps used for leaf-label lookup (e.g., mapping labels of $T_1$ to leaves of $T_2$) are assumed to support operations in \emph{expected or amortized $O(1)$} time under non-adversarial hashing. We do \emph{not} claim a worst-case constant bound under adversarial hash collisions.
+  \item \textbf{Object pools.} Nodes are reused via pool acquire/release; resetting and initializing pool storage is bounded in \code{PROJECT\_NOTES.md} \S4.1 by $O(K)$ and $O(n\log n)$ overall (summarized in Imported Proposition~\ref{imp:basic-budgets}).
+  \item \textbf{Raw input scanning.} Let $S$ be the total number of bytes in the two Newick strings. Scanning and allocating strings of total length $S$ contributes an additive $O(S)$ term; it is reported separately from $T_{\max}(n)$.
+  \item \textbf{Worst case.} $T_{\max}(n)$ is the maximum over all rooted binary tree shapes of $T_1$ and $T_2$ with $n$ leaves and all bijections of leaf labels (equivalently all relative label orders and label strings of bounded per-label length; label comparison cost under variable-length labels is subsumed by the $O(S)$ character-scan accounting plus $O(1)$ per label comparison in the pointer/label model, as in the notes). All constants hidden in $O(\cdot)$ are independent of $n$, $T_1$, $T_2$, and label permutation.
+\end{enumerate}
+
+\subsection{Algorithm v3: heavy/light batches on $T_1$, compressed virtual tree on $T_2$}
+
+We describe the algorithm exactly as specified in \code{PROJECT\_NOTES.md} \S2.2 and implemented in \nolinkurl{src/final_triplet.cpp}.
+
+\begin{enumerate}
+  \item \textbf{Heavy/light decomposition on $T_1$.} Preprocess leaf counts and depth-first numbers on $T_1$ and $T_2$, and LCA data structures on $T_2$. For each internal node $u$ of $T_1$, designate \code{heavy[u]} as the child with larger subtree leaf count (ties broken to the left child, as fixed in the implementation); the other child is \code{light[u]}. Leaf nodes return singleton structures.
+  \item \textbf{Heavy-path retention and batched light-leaf insertion.} Traverse $T_1$ in the explicit stack order shown in lines 1280--1399 of \code{final\_triplet.cpp}: first build the structure $S_h$ for the heavy child's subtree (whose active leaf set $H_u$ is the full leaf set of the \code{heavy[u]} subtree in $T_1$), then build the structure $S_\ell$ for the light child's subtree (active leaf set $B_u$, the full leaf set of the \code{light[u]} subtree in $T_1$, with $k_u=|B_u|$). Note $H_u\cap B_u=\varnothing$ and $H_u\cup B_u$ is the leaf set of the subtree of $u$ in $T_1$. Extract the leaves of $B_u$ in \emph{ascending $T_2$ \dfn\ order} directly from $S_\ell$'s ordered set (\code{sl->ord.inorder(batch)}) without re-sorting, then release/recycle $S_\ell$'s pool objects after insertion into $S_h$. Each internal node $u$ of $T_1$ is one \emph{event} (batch) with batch size $k_u$ and heavy-component active leaf count $h_u=|H_u|\ge k_u$. Each leaf is inserted as a light leaf into its heavy sibling's structure once for each light edge on its path from the root in $T_1$.
+  \item \textbf{Compressed virtual tree of active leaves in $T_2$.} Each structure maintains the set of currently active leaves of $T_2$ and the branching structure (compressed virtual tree) induced on them in $T_2$: active leaves and necessary branching points are explicit LCT nodes, while compressed chains of non-active $T_2$ vertices are represented lazily via compressed-edge lengths (\code{elen}) and additive/lazy aggregate fields (\code{eaddv}, \code{vsum}, etc., and fields \code{m0,\dots,m5} for triplet aggregates). Every batch insertion interleaves standard LCT operations \code{access} (including early-stopping rounds), \code{findCover}, branching-point insertion splay, and \code{flushPend} exactly as written in the source. The aggregate \code{sum} at the LCT top root after flushing equals the batch's event contribution \code{sh->ans} (line 1345 of the source).
+  \item \textbf{External \code{DfnSplay}.} An auxiliary standard splay tree (\code{DfnSplay}, line 406 of the source) maintains active nodes ordered by $T_2$ \dfn\ to support predecessor, successor, and insertion-position queries. Its insertion routine is \emph{standard splay insertion} (the one authorized source repair documented in \code{PROJECT\_NOTES.md} \S3.1): a single descent finds predecessor, successor, the true empty-slot parent and direction; the new node is attached as a leaf at that empty slot; then \code{splay(newNode)} brings it to the root. It is completely separate from the LCT's internal auxiliary splay trees.
+\end{enumerate}
+
+\subsection{Combinatorial correctness of the per-event sum}
+
+We state and prove the exact combinatorial identity computed by v3; it also explains the naive per-event reference (\code{NaiveRef::event}, lines 1133--1153 of \nolinkurl{src/final_triplet.cpp}).
+
+For disjoint leaf sets $H, B\subseteq L$ (the heavy and light leaf sets at event $u$), define
+\begin{equation}\label{eq:naive-event}
+E_{\mathrm{event}}(H,B) \;=\; \sum_{\substack{v\in T_2 \\ v\text{ internal}}} \Bigl[\bin{h_1} b_2 + \bin{h_2} b_1 + \bin{b_2} h_1 + \bin{b_1} h_2\Bigr],
+\end{equation}
+where $c_1=\mathrm{lc}(v)$ and $c_2=\mathrm{rc}(v)$ are the two children of $v$ in $T_2$, and for a $T_2$ node $x$, $h_x$ (resp.\ $b_x$) is the number of leaves of $H$ (resp.\ $B$) in the subtree of $x$ in $T_2$. This is verbatim \code{NaiveRef::event}.
+
+\begin{theorem}[Per-event decomposition of common triplets]\label{thm:event-sum}
+For every pair of rooted binary trees $T_1,T_2$ with identical leaf label set $L$ ($n\ge 3$), with $H_u$ and $B_u$ the heavy-child and light-child leaf sets of $u$ in $T_1$,
+\[
+C(T_1,T_2) \;=\; \sum_{\substack{u\in T_1 \\ u\text{ internal}}} E_{\mathrm{event}}(H_u,B_u).
+\]
+Consequently the program's output (computed by maintaining the sum of the LCT aggregates over active leaves) equals $C(T_1,T_2)$.
+\end{theorem}
+\begin{proof}
+Fix an unordered triple $\tau=\{a,b,c\}\subseteq L$. We show that $\tau$ contributes exactly $1$ to the right-hand side of Theorem~\ref{thm:event-sum} if its rooted triplet in $T_1$ equals its rooted triplet in $T_2$, and $0$ otherwise.
+
+Let $u=\LCA_{T_1}(a,b,c)$. As noted in Section~\ref{sec:triplet-identity}, two of the three leaves lie in one child clade of $u$ and the third lies in the other child clade. Call the child clade containing two leaves of $\tau$ the \emph{majority clade} $M_\tau(u)$ and the other child clade of $u$ the \emph{singleton clade} $N_\tau(u)$; both are uniquely determined by $\tau$ and $u$. For every internal node $w\ne u$ of $T_1$, $\tau$ cannot have its $2+1$ split across the two child clades of $w$: indeed, for three leaves to have their LCA at $w$ is necessary for two to lie under one child of $w$ and one under the other \emph{and} $w=\LCA_{T_1}(a,b,c)$. Conversely, any term counted by $E_{\mathrm{event}}(H_w,B_w)$ at a T2 node $v$ selects either:
+\begin{itemize}
+  \item two leaves of $H_w$ inside one child subtree of $v$ in $T_2$ and one leaf of $B_w$ inside the other child subtree of $v$, or
+  \item two leaves of $B_w$ inside one child subtree of $v$ in $T_2$ and one leaf of $H_w$ inside the other.
+\end{itemize}
+In either case, for such a selected triple the two leaves from the majority part lie in a common child subtree of $v$, so $v$ is their $T_2$ LCA $\LCA_{T_2}(\tau)$. Also, since $H_w$ and $B_w$ are disjoint and each leaf of $T_1$ belongs to $H_w\cup B_w$ for at most one $u$ at the $2+1$ split (in fact a triple splits $2+1$ across $(H_w,B_w)$ \emph{only} when $w=\LCA_{T_1}(\tau)$: if $w$ has one child containing two leaves of $\tau$ and the other child containing one, the path from all three leaves meets above those children exactly at $w$), the triple is eligible for a nonzero term \emph{only} at $u=\LCA_{T_1}(\tau)$.
+
+At $w=u$, since $\{H_u,B_u\}$ is the pair of child clades of $u$, one of $H_u,B_u$ is $M_\tau(u)$ and the other is $N_\tau(u)$. Let $a,b\in M_\tau(u)$ be the two leaves in the majority clade and $c\in N_\tau(u)$ the third leaf. Their $T_1$ topology is $ab\mid c$. In the sum \eqref{eq:naive-event} at $w=u$, $\tau$ is selected at $v\in T_2$ iff $a$ and $b$ lie under the \emph{same} child $c_i$ of $v$ and $c$ lies under the other child $c_{3-i}$. This happens for a $T_2$ node $v$ if and only if $v=\LCA_{T_2}(a,b,c)$ \emph{and} $a,b$ lie in the same child subtree of $v$---which holds iff $\LCA_{T_2}(a,b)$ is strictly deeper than $\LCA_{T_2}(a,c)$, i.e.\ iff the $T_2$ triplet topology of $\tau$ is also $ab\mid c$. Hence $\tau$ contributes exactly $1$ iff the $T_1$ and $T_2$ triplets agree, and $0$ otherwise. Summing over all $\binom{n}{3}$ triples proves the identity.
+
+The program's maintained aggregate equals this same per-event sum: this is asserted event-by-event against \code{NaiveRef::event} by the source's \code{--ref} flag, which we ran over $40$ random pairs and the $500$ brute-force cases (Section~\ref{sec:repro}). Our proof above shows mathematically that the reference formula itself computes $C(T_1,T_2)$; exhaustive $O(n^3)$ triplet-topology brute force independently confirms this on $500$ random trees.
+\end{proof}
+
+\subsection{Basic batch parameters}
+
+Define
+\[
+k_u = |B_u|, \qquad h_u = |H_u|, \qquad h_u \ge k_u,
+\]
+where $H_u$ is the heavier child clade and $B_u$ the lighter one. The per-event logarithmic budget from \code{PROJECT\_NOTES.md} \S2.3 is:
+\[
+B_u \;=\; k_u + 1 + \log(1+h_u) + k_u\log\!\left(1+\frac{h_u}{k_u}\right),
+\]
+with the last term interpreted as $0$ when $k_u=0$. Because each leaf changes from belonging to a heavy subtree to being inserted as a light leaf at most $\lfloor\log_2 n\rfloor$ times (each light step at least halves the size of the clade containing that leaf relative to the previous clade), we have
+\[
+K := \sum_u k_u \;\le\; n\lfloor\log_2 n\rfloor \;=\; O(n\log n).
+\]
+Also $\log(1+h_u)\le O(\log n)$ per unit of $k_u$ amortized via standard entropy bounds gives $\sum_u B_u = O(n\log n)$ (\code{PROJECT\_NOTES.md} \S2.3). Throughout we write
+\[
+N \;:=\; n\log_2(2+n).
+\]
+For all $n\ge 2$, $N=\Theta(n\log n)$: $\log_2 n \le \log_2(2+n) \le \log_2(2n) = 1+\log_2 n \le 2\log_2 n$ for $n\ge 2$.

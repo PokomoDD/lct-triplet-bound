@@ -1,0 +1,95 @@
+\documentclass[11pt]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage[a4paper,margin=1.05in]{geometry}
+\usepackage{booktabs,array,longtable}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\emergencystretch=4em
+\tolerance=2500
+\hbadness=10000
+\Urlmuskip=0mu plus 1mu
+\makeatletter
+\g@addto@macro\UrlBreaks{\do\_ \do\- \do\/ \do\. \do\:}
+\makeatother
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!55!black,
+  citecolor=blue!55!black,
+  urlcolor=blue!55!black,
+  pdftitle={Worst-Case Theta(n log n) Time for a Link-Cut Tree Algorithm for Common Triplet Counting},
+  pdfauthor={PokomoDD}
+}
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{assumption}[theorem]{Assumption}
+
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+% Visually separate statements imported from the LCT research log (not proved from scratch here).
+\theoremstyle{definition}
+\newtheorem{importedprop}[theorem]{Imported Proposition}
+
+\newcommand{\LCT}{\textsc{LCT}}
+\newcommand{\dfn}{\ensuremath{\operatorname{dfn}}}
+\newcommand{\LCA}{\ensuremath{\operatorname{LCA}}}
+\newcommand{\LIS}{\ensuremath{\operatorname{LIS}}}
+\newcommand{\rot}{\ensuremath{\operatorname{rot}}}
+\newcommand{\splay}{\ensuremath{\operatorname{splay}}}
+\newcommand{\JOIN}{\ensuremath{\operatorname{JOIN}}}
+\newcommand{\CUT}{\ensuremath{\operatorname{CUT}}}
+\newcommand{\Av}{\ensuremath{\operatorname{Av}}}
+\newcommand{\avoid}{\ensuremath{\operatorname{AvoidsListPattern}}}
+\newcommand{\contain}{\ensuremath{\operatorname{ContainsListPattern}}}
+\newcommand{\elements}{\ensuremath{\operatorname{elements}}}
+\newcommand{\Ordered}{\ensuremath{\operatorname{Ordered}}}
+\newcommand{\splaySeqRot}{\ensuremath{\operatorname{splaySeqRotations}}}
+\newcommand{\splaySeqCost}{\ensuremath{\operatorname{splaySeqCost}}}
+\newcommand{\Ctwo}{\ensuremath{\binom{2}{1}}}
+\newcommand{\bin}[1]{\ensuremath{\binom{#1}{2}}}
+\newcommand{\code}[1]{\texttt{#1}}
+
+\title{\textbf{Worst-Case $\Theta(n\log n)$ Time for a Link-Cut Tree Algorithm for Common Triplet Counting}\\[4pt]
+{\large An Informal Preprint with an Explicitly Delineated Proof Boundary and Local Lean Re-verification}}
+
+\author{PokomoDD\thanks{GitHub handle. Author name, affiliation, and contact details are intentionally left in this placeholder form for this informal preprint; see the repository \code{README.md}. This project was carried out jointly by the human author and several AI systems; see Section~\ref{sec:provenance} and \code{notes/PROVENANCE\_AND\_CONTRIBUTIONS.md} for a model-by-model account.}}
+
+\date{December 28, 2026 (informal preprint; not submitted to arXiv)}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We study a specific algorithm for counting common rooted triplets (equivalently, computing the rooted triplet distance on binary trees) between two rooted binary phylogenetic trees on the same $n$ leaf labels. The algorithm combines a heavy/light decomposition on the first tree $T_1$, batched insertion of light-subtree leaves in the depth-first order of the second tree $T_2$, and a link-cut tree (LCT) maintaining a compressed virtual tree of the active leaf set in $T_2$, with an external splay tree (\code{DfnSplay}) for order queries. Standard link-cut tree amortization gives only an $O(n\log^2 n)$ worst-case upper bound for this algorithm, and prior work left open whether the algorithm itself runs in $O(n\log n)$ worst-case time.
+
+We do \emph{not} claim the first $O(n\log n)$ algorithm for triplet counting or triplet distance: $O(n\log n)$ algorithms via hierarchical decomposition trees (HDT) and related methods were already known, and single-log quartet distance algorithms for unrooted binary trees were known even earlier. Our subject is strictly the complexity of \emph{this} LCT-based algorithm. Under the pointer model with expected/amortized $O(1)$ hash-table operations (and $O(S)$ additional cost for scanning $S$ raw input characters), we prove that its worst-case running time over input tree shapes and leaf labelings is $\Theta(n\log n)$.
+
+The proof has three clearly separated layers of trust, stated explicitly throughout. (1) Rotation and non-rotation accounting lemmas for the LCT execution---bounding the residual double-rotation terms by quantities $V$ and $X$ and encoding $X$ into non-shared $\JOIN/\CUT$ expressions---are \emph{imported} from the included research log (\code{notes/PROJECT\_NOTES.md} and \code{notes/PROJECT\_NOTES\_ASTRA.md}); they are not proved from first principles or formalized in Lean here. (2) The simulation of non-shared expressions by ordinary bottom-up splay on one fixed initial tree, and the proof that the complete simulated access word avoids a fixed permutation $\pi=(213[312645])[1234]$ of length $72$, are presented here with full proofs following ASTRA Sections 96--97 and 107. (3) The linearity of standard splay on pattern-avoiding successful-access words of matching length is \emph{quoted} from an external Lean~4 theorem in \code{cslib-frontier}, labeled upstream as an unrefereed AI-generated formalization; we rebuilt that module from source with the official Lean~4.37.0 toolchain, verified its axioms and transitive import closure, and differentially tested its splay model. We do \emph{not} assume dynamic optimality of splay or the binary search tree (BST) dynamic finger conjecture for LCT auxiliary trees. We also include an independent static-top-tree $O(n\log n)$ implementation and extensive cross-check tests up to $n=262{,}144$, used only for correctness validation.
+\end{abstract}
+
+\input{sec1}
+\input{sec2}
+\input{sec3}
+\input{sec4}
+\input{sec5}
+\input{sec6}
+\input{sec7}
+\input{sec8}
+\input{sec9}
+\input{sec10}
+
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}

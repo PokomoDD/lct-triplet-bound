@@ -1,0 +1,127 @@
+\section{Imported LCT-Side Propositions and the Non-Shared Expression Model}
+
+This section isolates \textbf{every statement about LCT rotations that this paper assumes rather than proves from scratch}. They come from \nolinkurl{notes/PROJECT_NOTES.md} and \nolinkurl{notes/PROJECT_NOTES_ASTRA.md}, included in this repository (SHA-256 hashes in Section~\ref{sec:repro}; \nolinkurl{PROJECT_NOTES_ASTRA.md} is byte-identical to the original log, and all cited passages of \nolinkurl{PROJECT_NOTES.md} lie in its unchanged lines 1--286, with an author-requested attribution addendum appended after line 286). These notes were produced in an AI-assisted research process (see Section~\ref{sec:provenance}); they are \textbf{not} machine-formalized. We give exact quantifiers, constant-fixing order, definitions of symbols, and file line numbers so the exact gap between those notes and our proof is completely transparent.
+
+All equation tags (18), (25), (80), (85), (165), (167), (168), (174), (189)--(194) match the numbering in \code{PROJECT\_NOTES\_ASTRA.md} (and (165), (167), (168), (189)--(194) match tags we also display here), while line numbers refer to \nolinkurl{notes/PROJECT_NOTES_ASTRA.md} (4,791 lines).
+
+\subsection{Already-closed $O(n\log n)$ budgets and total rotation count}\label{sec:basic-budgets}
+
+For each splay starting at initial depth $d$ in an LCT auxiliary splay tree, decompose it into $\lfloor d/2\rfloor$ double-rotation pairs and $d\bmod 2 \in\{0,1\}$ terminal single zig. Summing over all LCT auxiliary splays, let
+\begin{itemize}
+  \item $R_{\mathrm{pair}} = \sum 2\lfloor d/2\rfloor$ be the total number of real rotations occurring inside splay double rotations (called $R_{\mathrm{pair}}$ in \code{PROJECT\_NOTES.md} \S5);
+  \item $Z = \sum (d\bmod 2)$ be the number of terminal single zigs;
+  \item $R = R_{\mathrm{pair}} + Z$ be the \textbf{total number of real rotations} in LCT auxiliary splay trees (called $R$ from ASTRA \S108.2 line 4733 onward);
+  \item $Q$ be the total number of LCT splay calls (so $Z\le Q$), and $H$ the total path-parent climbing/splicing count defined in \code{PROJECT\_NOTES.md} \S4.3.
+\end{itemize}
+Since $Z\le Q = O(N)$, we have $R_{\mathrm{pair}} \le R = R_{\mathrm{pair}} + Z \le R_{\mathrm{pair}} + Q$, and in particular bounding $R=O(N)$ is equivalent to bounding $R_{\mathrm{pair}}=O(N)$.
+
+\begin{importedprop}[Closed algorithmic budgets; from \code{PROJECT\_NOTES.md} \S\S2.3, 4.1--5]\label{imp:basic-budgets}
+For every legal pair of input trees and label assignment:
+\begin{enumerate}
+  \item $K=\sum_u k_u \le n\lfloor\log_2 n\rfloor$ and $\sum_u B_u = O(N)$.
+  \item All non-LCT work---traversals, \dfn\ computation, leaf sorting/Euler tour RMQ LCA preprocessing, batch extraction, \dfn\ mapping, node creation, ordinary pointer work ($O(K)$ in batches), object pool reset and first-time array initialization over all pool lifetimes---totals $O(N)$.
+  \item External \code{DfnSplay} operations (ordered predecessor/successor queries, standard splay insertions, and structure destruction/reuse) total $O(N)$. (In \code{PROJECT\_NOTES.md} \S4.2 this uses Cole's dynamic finger theorem \cite{Cole2000}, also exposited as Theorem 3.1 of \cite{Dong2018}, which applies to standard splay insertions into a standard splay tree, together with the component potential $\Omega_{\mathrm{comp}}=\sum_S |S|\log |S|$ to absorb component growth.)
+  \item LCT path-parent climbing/splicing count $H$ satisfies $H = O(N)$ (\code{PROJECT\_NOTES.md} \S4.3, lines 126--155).
+  \item Total LCT splay calls satisfy $Q = O(K+H) = O(N)$. Terminal single zigs satisfy $Z \le Q = O(N)$.
+  \item All remaining point-level costs outside LCT splay rotations (including \code{oldRoot} walks and \code{slotOf} descents absorbed by initial search depth, \code{flush} final splays absorbed by $H$, and early-access residuals $E'$ eliminated by \code{PROJECT\_NOTES.md} \S4.4) sum to $O(N) + O(R_{\mathrm{pair}}) = O(N) + O(R)$.
+  \item Consequently the total running time of v3 (excluding raw character scan $O(S)$) satisfies
+  \[
+  T \;=\; O(N) + O(R_{\mathrm{pair}}) \;=\; O(N) + O(R).
+  \]
+\end{enumerate}
+\end{importedprop}
+
+\paragraph{Note on the proof in the notes for $H=O(N)$ (not re-proved here).}
+For readers auditing \code{PROJECT\_NOTES.md} \S4.3, its six-step argument freezes dynamic heavy children at event boundaries (based on current active leaf counts), defines potential $\Psi$ as the number of heavy-child edges that are currently virtual edges, bounds the number $U$ of distinct light edges in a union of $q$ root-to-leaf paths by $U \le q\log(s/q)+2(q-1)$, and uses path-union entropy to pay for light-edge promotions of compressed edges (each compressed edge promotes at most $4$ times per event across \code{findCover}, non-batch-tail \code{access}, batch-tail \code{access}, and flush) plus $O(k_u)$ new compressed edges, with the single potential increase of $+1$ from a first-round demotion-only \code{access} charged to $O(K)$ first rounds. Combining this with $\sum_u B_u = O(N)$ yields $H = O(K+\sum_u B_u) = O(N)$. We include this summary solely to help locate the derivation in the included notes; our Theorem~\ref{thm:main} inherits it as an imported input.
+
+\subsection{Residual double-rotation accounting: Imported Propositions (18), (25), (85)}\label{sec:lct-imports}
+
+We now define $V$, $X$, and the pair counts in Eqs.~(18), (25), (85) precisely from the notes.
+
+\paragraph{Pre-batch path unions ($V$; ASTRA \S8 lines 507--514 and \S10.2 line 600).}
+For batch $u$, let $F_u$ be the pointer tree (including virtual edges) just before the batch starts. Let $Z_u$ be the deduplicated set of points existing at batch start that are used as (i) a \code{findCover} starting old leaf $w$ in this batch, or (ii) \code{sl.last} (the parent of an empty slot returned by \code{slotOf}) in this batch; then $|Z_u|\le 2k_u$. Let $\mathcal{P}_u$ be the union of root-to-point paths from $Z_u$ to the pointer-tree root in $F_u$, including endpoints, and let
+\[
+V_u = |\mathcal{P}_u|, \qquad V = \sum_u V_u.
+\]
+Note $V_u$ is measured on the \emph{pre-batch} pointer tree, not on post-event auxiliary path lengths.
+
+\paragraph{Retained non-overlapping pair counts $D_u^{=}, D_u^{\neq}$ and $Q_u^{\mathrm{put}}$ (ASTRA \S10.2 lines 598--609).}
+Color new batch points at creation and color old white points on initial search paths during splays (ASTRA lines 591--594). Consider a double rotation with three consecutive points $z,y,v$ on its initial search path. Retain only pairs satisfying the two conditions of ASTRA \S10.2 (lines 602--605): (1) $z,y,v$ were all white at the start of the current round, and (2) $z,y$ each had exactly one child in $\mathcal{P}_u$, namely $y,v$ in order. Count retained same-direction and opposite-direction \textbf{pairs} (number of pairs, not number of edge rotations, and distinct from the notation $D_u$ of \S2) as $D_u^{=}$ and $D_u^{\neq}$. Let $D^{=}=\sum_u D_u^{=}$, $D^{\neq}=\sum_u D_u^{\neq}$, and let $Q_u^{\mathrm{put}}$ be the insertion-phase splay call count of batch $u$ ($Q^{\mathrm{put}}=\sum_u Q_u^{\mathrm{put}}\le Q$).
+
+\begin{importedprop}[First-touch path-union inequality, Eq.~(18); ASTRA \S10.2, line 609]\label{imp:eq18}
+For every batch $u$ and every legal input,
+\begin{equation}\label{eq:18}
+0 \;\le\; V_u - 2D_u^{=} - 2D_u^{\neq} \;=\; O\!\left(Q_u^{\mathrm{put}} + k_u\right),
+\end{equation}
+where the constant in $O(\cdot)$ is universal (independent of $n$, tree shapes, labels, and batch).
+\end{importedprop}
+
+\paragraph{Residual right-right cost $X$ (ASTRA \S12.4 lines 753--762).}
+Non-batch-tail leaves each have at most one \code{access} connection above $p$ (the third round of early-stopping access, \code{PROJECT\_NOTES.md} \S4.4). Give a physical point a fresh \emph{$A$-record} at each such connection, ordered by insertion. Take only right-right double pairs in $W_u$ (the relevant pair budget of the batch) where both departure points carry $A$-records. For each record, delete the cost of its first participation in such pairs (removing at most $2k_u$ rotations per batch by ASTRA line 757); the remaining actual rotation count of the batch is denoted $X_u$, and $X=\sum_u X_u$. Also $X_u \le a_u(a_u-1)$ if there are $a_u$ third-round accesses (line 762).
+
+\begin{importedprop}[Reduction to $(V,X)$, Eq.~(25); ASTRA \S12.4, line 759]\label{imp:eq25}
+There is a fixed internal threshold parameter $L$ in the accounting construction, which is chosen once in advance before any asymptotic bound is invoked. With $L$ so fixed, there exist constants $c_0',c_1',c_2'>0$ (depending only on the fixed parameters, not on $n$ or the input) such that for all inputs,
+\begin{equation}\label{eq:25}
+R \;\le\; c_0' N + c_1'(V+X), \qquad V+X \;\le\; c_2' R + Q.
+\end{equation}
+In particular $O_L(n\log n)=O_L(N)$ since $N=n\log_2(2+n)=\Theta(n\log n)$ for $n\ge 2$.
+\end{importedprop}
+
+\begin{importedprop}[Arbitrarily small pair coefficient, Eq.~(85), and Eq.~(80); ASTRA \S34.3 lines 2090--2104]\label{imp:eq85}
+For every fixed real $\epsilon>0$ (chosen after the fixed parameters such as $L$ have been fixed, with the hidden constant $O_\epsilon(N)$ depending only on $\epsilon$ and those fixed parameters), there is a constant $c_\epsilon>0$ such that for all inputs,
+\begin{equation}\label{eq:85}
+D^{=}+D^{\neq} \;\le\; \epsilon R + c_\epsilon N.
+\end{equation}
+Consequently (ASTRA Eq.~(80), line 2014), $V=O(N+X)$ and $R=O(N+X)$, with constants independent of the input once fixed parameters are chosen.
+\end{importedprop}
+
+Summing Eq.~\eqref{eq:18} over all batches $u$ and using $Q^{\mathrm{put}}\le Q=O(N)$ and $K=O(N)$ (Imported Proposition~\ref{imp:basic-budgets}) yields, with a universal constant $c_V$,
+\begin{equation}\label{eq:V-D}
+V \;\le\; 2(D^{=}+D^{\neq}) + c_V N.
+\end{equation}
+Combining \eqref{eq:V-D} with Imported Proposition~\ref{imp:eq85} gives the exact inequality used in ASTRA \S108.2 step 4 (line 4741):
+\begin{corollary}[$V$ with arbitrarily small $R$-coefficient; ASTRA line 4741]\label{cor:V-delta}
+For every pre-fixed real $\delta>0$, there is a constant $c_\delta>0$ (depending only on $\delta$ and the fixed parameters chosen before it) such that for all inputs,
+\begin{equation}\label{eq:V-delta}
+V \;\le\; \delta R + c_\delta N.
+\end{equation}
+(Explicitly, apply Eq.~\eqref{eq:85} with $\epsilon=\delta/2$ and substitute into \eqref{eq:V-D}.)
+\end{corollary}
+
+\begin{remark}[Why Eq.~(80) alone is not enough, and historical inverse-Ackermann bounds]
+Equation~(80) ($V=O(N+X)$, $R=O(N+X)$) together with $X=O(N+V)$ (which we will prove in Section~\ref{sec:closing}) yields $R=O(N+V)$ and $V=O(N+R)$, an \emph{open} cyclic pair of inequalities that cannot be solved by subtraction without circularly absorbing an $O(N+R)$ constant. This is explicitly warned about in ASTRA line 4745. Closing requires Eq.~\eqref{eq:V-delta} where the coefficient $\delta$ multiplying $R$ can be made arbitrarily small \emph{after} other constants are fixed.
+
+Historically, Pettie \cite{Pettie2008Deque} (Section 3 model and Lemma 4.4 of Section 4) was used in ASTRA \S16 to obtain the intermediate bound $X = O(n\log n[1+\alpha^*(n)])$ and ASTRA Eq.~(86) ($T_{\max}(n)=O(n\log n[1+\alpha^*(2+n)])$, line 2102, where $\alpha^*$ is the inverse Ackermann function). That inverse-Ackermann route is \textbf{not} used in our final proof; Theorem~\ref{thm:main} removes the $\alpha^*$ factor completely via pattern avoidance.
+\end{remark}
+
+\subsection{Non-shared expressions and encoding of $X$ (Eq.~(174))}\label{sec:expr-model}
+
+\begin{definition}[Non-shared expression; ASTRA \S16.1 lines 946--963 and \S106 line 4619]\label{def:nonshared}
+A \textbf{non-shared expression} $E$ over physical BST keys is a finite tree of instructions of three kinds:
+\begin{enumerate}
+  \item \textbf{Introduce initial tree:} introduce an arbitrary record-free initial BST $T$ (possibly empty). Its physical nodes carry no \emph{records} (identities) until used, or more generally every physical point participating in the expression receives an \emph{identity} (record): we count all issued identities.
+  \item $\JOIN(A,d,B)$: take two already-computed subexpression results $A$ and $B$ satisfying $\mathrm{keys}(A) < d < \mathrm{keys}(B)$ for a \emph{fresh identity} (record) $d$ issued for this $\JOIN$, and form a new BST whose root has key $d$, left subtree $A$, and right subtree $B$. This operation consumes $A$ and $B$ (no branching reuse/sharing of subexpression results) and performs \textbf{no splay}.
+  \item $\CUT(A,x)$: on the tree $A$ produced by subexpression $A$, perform one standard bottom-up splay at target $x$ (where $x$ is either an existing key of $A$ or a temporary target key placed at an empty slot of $A$ under an issued identity), and keep only the strict left subtree of $x$ (discarding $x$ itself and its right subtree from the output tree). If the target $x$ is later needed as a connector root, a \textbf{new identity} is issued for it. Discarding an entire tree outright is allowed at zero rotation fee (equivalently, repeatedly deleting maximum keys with no splay).
+\end{enumerate}
+For a non-shared expression $I$, let
+\begin{itemize}
+  \item $m$ be the total number of issued identities (including initial material, $\JOIN$ root records, and slot-target identities; ASTRA line 4619 and line 4736 stress counting \emph{all} issued identities, including initial tree keys),
+  \item $q$ be the total number of $\CUT$ operations,
+  \item $L_I := m + q$ be its \emph{size},
+  \item $P_I$ (or $P$ when $I$ is clear) be the sum of rotation counts of the local bottom-up splays performed by all $\CUT$ operations in $I$ (discarding trees outright contributes $0$ to $P_I$).
+\end{itemize}
+Output is a single BST (after all top-level joins and cuts). Because $\CUT$ discards right subtrees without splaying them, $P_I$ counts only rotations of the specified local $\CUT$ splays.
+\end{definition}
+
+Note that $P_I$ is a sum of non-negative integers, so for any subtree/subexpression of $I$ the corresponding sum of local CUT rotations is at most $P_I$.
+
+\begin{importedprop}[Encoding residual rotations into one non-shared expression, Eq.~(174); ASTRA \S101 lines 4365--4374, \S45.1 line 2467, \S89.1 line 3868, \S99.4 line 4331, \S108.2 item 2 line 4736]\label{imp:eq174}
+Fix the parameters used in Imported Proposition~\ref{imp:eq25}. There is a universal constant $c_E>0$ (independent of input trees and labelings, after fixed parameters are chosen) and a non-shared expression $I$ constructed from each legal input's LCT trajectory such that, writing $L_I=m+q$ and $P_I$ for its local CUT bottom-up splay rotation sum:
+\begin{equation}\label{eq:174}
+N \;\le\; L_I \;=\; O(N+V), \qquad X \;\le\; P_I + c_E(N+V).
+\end{equation}
+(Also recorded in ASTRA line 4372 but \emph{not} needed in our proof: $P_I \le R + O(N+V)$.)
+\end{importedprop}
+
+\paragraph{How the notes construct $I$ (explanatory summary from ASTRA lines 4331, 4367--4374, 4736; not an independent proof here).}
+Each batch $u$ contributes a local non-shared expression of size $m_u+q_u$ built from actual CUT-like strict-left splay steps: hot-input strict-left retrievals use the corresponding real splays, and $p$-insertion steps cut only the initial left-turn part of the inserted key's path, bounded by actual edges of that insertion (ASTRA line 4374). Summing over batches gives $B_0 := \sum_u (m_u+q_u) \le c_0(N+V)$ (ASTRA \S\S45.1, 89.1, 99.4 line 4331). All these local expressions are given pairwise disjoint fresh identities (re-issuing identities never replays earlier cuts). They are concatenated by final joins $\JOIN$ that perform \textbf{no splay} (joins perform no splaying at all, ASTRA line 4374). Finally, one joins in an inert initial tree of $\lceil N\rceil$ fresh keys (an artificial padding tree used only inside the reduction, not present in algorithm v3) by one last join. The padding tree guarantees $L_I \ge N$, while $L_I = O(B_0 + N) = O(N+V)$. Every residual $X$ pair not already charged to initial right chains/seams is realized inside a local CUT splay of this expression, yielding $X \le P_I + O(N+V)$.

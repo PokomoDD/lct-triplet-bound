@@ -1,0 +1,350 @@
+\section{Pattern Avoidance of the Complete Simulated Word}\label{sec:patterns}
+
+Let $W$ be the complete access word constructed in Section~\ref{sec:sim-sentinels} for a non-shared expression $I$, executed by standard bottom-up splay on one fixed initial BST $T_{\mathrm{init}}$ of $t$ physical keys. By Proposition~\ref{prop:sim-correct} and Lemma~\ref{thm:P-below-W}, no key is physically inserted into or deleted from $T_{\mathrm{init}}$ during the execution, every access in $W$ hits an existing physical key (hence a key of $\elements(T_{\mathrm{init}})$), $t=O(m+q)$, $l:=|W|=O(m+q)$, and $P\le \rot_{\mathrm{splay}}(W)$. Throughout this section, key comparisons are made in the fixed order of \emph{physical keys}; a record (identity) label is bookkeeping and does not change the physical key of a node. The same physical key may be a cut target at one occurrence and a join boundary key at another, and sentinel roles $(b,c)$ change physical key after a prune. All classifications below apply to individual \emph{access occurrences}, never to keys globally (ASTRA \S107 line 4645).
+
+\subsection{Pattern convention, equivalence with Lean, and two closure facts}
+
+For an integer $s\ge 1$, a \emph{pattern of size $s$} is a permutation $\sigma$ of $\{1,\dots,s\}$, written as the tuple $(\sigma_1,\dots,\sigma_s)$. We say a word (list) $X$ over a linear order \emph{contains} $\sigma$, and write $\sigma\preceq X$, if there exist indices $p_1<\dots<p_s$ (1-based positions in $X$) such that the values $u_i=X_{p_i}$ are pairwise distinct and their relative ranks are $\sigma$, i.e. for all $a,b\in\{1,\dots,s\}$,
+\[
+u_a<u_b \quad\Longleftrightarrow\quad \sigma_a<\sigma_b .
+\]
+Otherwise $X$ \emph{avoids} $\sigma$, written $\sigma\not\preceq X$ or $X\in\Av(\sigma)$. Thus $213\preceq X$ means three positions $p_1<p_2<p_3$ with values $u_1,u_2,u_3$ satisfying $u_2<u_1<u_3$, and $1234\preceq X$ means four selected values strictly increasing $u_1<u_2<u_3<u_4$. Note that because selected values are pairwise distinct, ``relative ranks equal to $\sigma$'' is equivalent to ``the relative order of $(u_1,\dots,u_s)$ is that of $(\sigma_1,\dots,\sigma_s)$.''
+
+\begin{lemma}[Equivalence with Lean's \code{ContainsListPattern}]\label{lem:lean-pattern-equiv}
+Let $\pi$ be an element of \code{Equiv.Perm (Fin s)} in Lean's \code{cslib} library, and write $\sigma$ for the $1$-based pattern defined by $\sigma_{i+1}:=(\pi\langle i,\_\rangle:\mathbb{N})+1$ for $i=0,\dots,s-1$. For any list $X$ over a linear order $\alpha$, $X$ contains $\sigma$ in the sense above if and only if \code{ContainsListPattern} $\pi$ $X$ holds, i.e.
+\[
+\begin{aligned}
+&\exists (\mathrm{time}:\mathrm{Fin}\ s\to\mathbb{N})\ (\mathrm{key}:\mathrm{Fin}\ s\to\alpha),\\
+&\mathrm{StrictMono}\ \mathrm{time}\ \land\ \mathrm{StrictMono}\ \mathrm{key}\ \land\ \forall i,\ X[\mathrm{time}\ i]?=\mathrm{some}\ (\mathrm{key}\ (\pi\ i)).
+\end{aligned}
+\]
+\end{lemma}
+\begin{proof}
+We first note the direction of Lean's \code{Equiv.trans}: for functions, $f.\mathrm{trans}\ g$ applies $f$ first and then $g$, i.e. $(f.\mathrm{trans}\ g)(x)=g(f(x))$. Hence \code{pattern231}, defined as \code{(Equiv.swap 0 1).trans (Equiv.swap 0 2)}, sends $0\mapsto 1\mapsto 1$, $1\mapsto 0\mapsto 2$, $2\mapsto 2\mapsto 0$, giving $(\pi\,0,\pi\,1,\pi\,2)=(1,2,0)$ in $0$-based values and $(2,3,1)$ in $1$-based ranks---exactly pattern $231$ as documented in \nolinkurl{PermutationPattern/Basic.lean} (lines 36, 261--263). Our formula $\sigma_{i+1}=(\pi\,i)+1$ therefore matches the library's convention: position $i$ (0-based) of the pattern carries column rank $\pi\,i$, and $\mathrm{key}$ maps column rank $k$ to the $(k+1)$-th smallest selected value.
+
+($\Rightarrow$) Suppose $p_0<\dots<p_{s-1}$ are positions in $X$ (0-based indices) whose values $u_j=X[p_j]$ are pairwise distinct with $1$-based relative ranks $\sigma_{j+1}$. Let $V=\{u_0,\dots,u_{s-1}\}$, a set of exactly $s$ distinct values in the linear order $\alpha$. Define $\mathrm{key}:\mathrm{Fin}\ s\to\alpha$ by letting $\mathrm{key}(k)$ be the $(k+1)$-th smallest element of $V$ (the $k$-th entry, 0-based, of the strictly sorted list of the finite set $V$). A strictly sorted list of $s$ elements has strictly increasing entries, so $\mathrm{StrictMono}\ \mathrm{key}$. Define $\mathrm{time}(i):=p_i$; then $\mathrm{StrictMono}\ \mathrm{time}$. Since $\mathrm{key}$ is strictly monotone on the linear order $\mathrm{Fin}\ s$, it is injective, so each $u_j\in V$ has a unique preimage under $\mathrm{key}$. The number of elements of $V$ strictly smaller than $u_j$ equals $(\sigma_{j+1}-1)$ by definition of relative rank; on the other hand, because $\mathrm{key}$ is strictly increasing, $\mathrm{key}(k)<u_j$ holds iff the $k$-th smallest element of $V$ precedes $u_j$ in sorted order, which happens for exactly $\sigma_{j+1}-1$ values of $k$. Hence $u_j=\mathrm{key}(\pi\,j)$ where $(\pi\,j:\mathbb{N})=\sigma_{j+1}-1$, proving $X[\mathrm{time}\ i]?=\mathrm{some}(\mathrm{key}(\pi\,i))$ for all $i:\mathrm{Fin}\ s$.
+
+($\Leftarrow$) Conversely, let $(\mathrm{time},\mathrm{key})$ satisfy the Lean witness conditions. Set $p_j:=\mathrm{time}(j)$; $\mathrm{StrictMono}\ \mathrm{time}$ gives $p_0<\dots<p_{s-1}$. Set $u_j:=X[p_j]=\mathrm{key}(\pi\,j)$. Because $\mathrm{StrictMono}\ \mathrm{key}$ implies $\mathrm{key}$ is injective on $\mathrm{Fin}\ s$ and $\pi$ is a permutation (hence injective), the $s$ values $u_j$ are pairwise distinct. Moreover, for $a,b\in\mathrm{Fin}\ s$, $\mathrm{StrictMono}\ \mathrm{key}$ and its converse for a linear order give $\mathrm{key}(\pi\,a)<\mathrm{key}(\pi\,b)\iff \pi\,a<\pi\,b$, i.e. $u_a<u_b\iff (\pi\,a:\mathbb{N})<(\pi\,b:\mathbb{N})\iff \sigma_{a+1}<\sigma_{b+1}$. Thus $(u_0,\dots,u_{s-1})$ has relative $1$-based ranks $(\sigma_1,\dots,\sigma_s)$, a witness in the standard sense.
+\end{proof}
+
+We use two elementary closure facts repeatedly.
+
+\begin{lemma}[Basic closure properties]\label{lem:pattern-closure}
+Let $X$ be a word over a linear order.
+\begin{enumerate}
+  \item \textbf{Subsequence heredity.} If $X$ avoids $\sigma$ and $Y$ is a subsequence of $X$ (entries at a subset of positions of $X$ in their original order), then $Y$ avoids $\sigma$.
+  \item \textbf{Collapsing equal-value runs.} Let $\widehat{X}$ be obtained from $X$ by collapsing every maximal run of consecutive equal values into one entry. Then $\widehat{X}$ is a subsequence of $X$, and for every pattern $\sigma$, $X$ contains $\sigma$ if and only if $\widehat{X}$ contains $\sigma$. In particular, for $\sigma=213$: $\widehat{X}$ avoids $213$ if and only if $X$ avoids $213$. The same conclusion holds for collapsing any subsequence of positions into single representatives whose values are unchanged and whose selected indices remain strictly increasing whenever the original positions did---specifically, mapping each position of a run to a fixed representative position of that run preserves both \code{StrictMono time} (across distinct runs) and the selected values.
+\end{enumerate}
+\end{lemma}
+\begin{proof}
+(1) If $Y$ contained $\sigma$ at positions $q_1<\dots<q_s$ of $Y$, composing with the strictly increasing index injection of $Y$ into $X$ gives strictly increasing positions in $X$ with the same values and hence the same relative ranks, a witness in $X$.
+
+(2) Choose for each entry of $\widehat{X}$ one representative position in the corresponding run of $X$; representative positions increase strictly with the runs, and entries of $\widehat{X}$ equal the values at those representatives, so $\widehat{X}$ is a subsequence of $X$. If $\widehat{X}$ contains $\sigma$, part (1) applied with the inclusion reversed---more directly, lifting the witness positions of $\widehat{X}$ to their representative positions in $X$---gives strictly increasing positions in $X$ with identical values, so $X$ contains $\sigma$. Conversely, if $X$ contains $\sigma$ at positions $p_1<\dots<p_s$ with pairwise distinct values $u_1,\dots,u_s$, no two $p_a,p_b$ lie in the same equal-value run (positions in one run all share one value). Replacing each $p_a$ by the representative position $r_a$ of its run keeps values unchanged ($X_{r_a}=X_{p_a}=u_a$) and keeps strict index order (if $p_a<p_b$ lie in distinct runs, their run representatives satisfy $r_a<r_b$). These representative positions are positions of $\widehat{X}$ in order, so $\widehat{X}$ contains $\sigma$.
+\end{proof}
+
+\subsection{Partition of $W$ into $H$, $L$, and $G$}
+
+Every access occurrence in $W$ receives exactly one of the three tags $(H)$, $(L)$, $(G)$ according to Table~\ref{tab:sim-accesses} (ASTRA Table 107.1, lines 4657--4667). Deleting all access occurrences carrying two of the tags leaves three subsequences $H$, $L$, $G$ of $W$, and $W$ is an order-preserving interleaving of $H$, $L$, and $G$. Recall the conventions already fixed in Section~\ref{sec:sim-sentinels} and Table~\ref{tab:sim-accesses} (ASTRA line 4669):
+\begin{itemize}
+  \item The $p(L)$ access that restores external root $p$ after a right input is charged \emph{after} the right input has returned.
+  \item A root single rotation on the working tree is performed by splaying the root's child via Eq.~\eqref{eq:167} (triple $u,b,c$), never by a manual rotation and never by an extra splay at an intermediate key.
+  \item The two depth-one repairs are executed by the exact macro sequences of Lemma~\ref{lem:repairs}: Repair A splays $p,x,c$ (Table row $p(L),x(H),c(G)$) and Repair B splays $z,p,b,c$ (Table row $z(H),p(L),b(G),c(G)$). There is no separate splay at the middle local node $r$ (or $d$).
+\end{itemize}
+By definition of the three tag classes:
+\begin{itemize}
+  \item $H$ consists of cut targets $x$, join boundary lifts $d$ and $z$, and the repair-target $x$ in Repair A---precisely the $(H)$ entries in Table~\ref{tab:sim-accesses}.
+  \item $L$ consists of lower-bound reads $p(L)$ at the current recursive interface (the $p$ entries in Table~\ref{tab:sim-accesses}).
+  \item $G$ consists of sentinel accesses $b(G)$, $c(G)$ and pre-prune right-child accesses $v(G)$.
+\end{itemize}
+
+We prove in turn that $H$ avoids $213$ (Lemma~\ref{lem:H-213}), $L$ avoids $312645$ (Lemma~\ref{lem:L-312645}), and $G$ avoids $1234$ (Lemma~\ref{lem:G-1234}), and then combine them via the interleaving substitution lemma (Lemma~\ref{lem:interleave-subst}).
+
+\subsection{$H$ avoids $213$}
+
+\begin{lemma}[$H$ avoids $213$; ASTRA \S107.2 Eq.~(190) and lines 4683--4687]\label{lem:H-213}
+The subsequence $H$ of cut targets, join boundary lifts, and repair targets avoids $213$. Explicitly, with $[z]$ denoting the empty word when the upper-bound parameter $z$ is absent and the one-entry word $(z)$ when present (and similarly $[x]$ in the cut formula present iff the depth-one left-tree repair is executed), deleting all $(L)$ and $(G)$ accesses from the instruction expansion gives the recursion
+\begin{equation}
+\begin{aligned}
+H(\mathrm{init};z)&=\varnothing,\\
+H(\JOIN(A,d,B);z)&=H(A;d)\,,\ (d)\,,\ H(B;z)\,,\ [z],\\
+H(\CUT(A,x);z)&=H(A;\varnothing)\,,\ (x)\,,\ [x\text{ if left-tree repair performed}],
+\end{aligned}
+\tag{190}\label{eq:190}
+\end{equation}
+where $(u)$ denotes a one-entry word with entry $u$ and juxtaposition concatenates words. Moreover $H$ itself avoids $213$, not merely a subsequence of $H$.
+\end{lemma}
+
+Before proving the lemma we establish the exact working-tree facts on which its proof relies. In the fixed-tree simulation of Section~\ref{sec:sim-sentinels}, define the \emph{working tree} at any instruction boundary to be $b.\mathrm{left}$ (where $b$ denotes the current inner-sentinel node at that boundary). By Lemma~\ref{lem:discard-right}, at every such boundary $b.\mathrm{left}$ is the exact current \S96 working tree, all previously discarded physical keys lie outside $b.\mathrm{left}$ (in $b.\mathrm{right}$ or $c.\mathrm{right}$), and no key outside $b.\mathrm{left}$ ever enters $b.\mathrm{left}$.
+
+Take \emph{micro-boundaries} to be the boundaries immediately after each individual primitive executed by the simulation: each Eq.~\eqref{eq:167} splay triple (one triple per local splay or root single rotation), each Repair A or Repair B macro, each single prune step ($b(G)$ splay followed by sentinel rename), and each pre-prune child lift ($v(G),b(G),c(G)$ triple). Let $S_t$ denote the set of physical keys of $b.\mathrm{left}$ at micro-boundary $t$. By Proposition~\ref{prop:sim-correct}, Lemma~\ref{lem:discard-right}, and the explicit trees in Section~\ref{sec:sim-sentinels}:
+\begin{enumerate}
+  \item[\textbf{(W1)}] $S_t$ is monotone under inclusion: $S_{t+1}\subseteq S_t$ for all $t$. Non-pruning primitives (splay triples and repair macros) rearrange $b.\mathrm{left}$ by rotations or replace subtrees outside $b.\mathrm{left}$ while returning them verbatim; they preserve the exact key set of $b.\mathrm{left}$ ($S_{t+1}=S_t$).
+  \item[\textbf{(W2)}] Every micro-step that changes $S_t$ is a single prune step (possibly immediately preceded by a non-key-set-changing pre-prune lift that made the target node $w$ the working root), and removes a pure key-order suffix of $S_t$: the new working tree replaces working root $w$ (together with $w.\mathrm{right}$) by $w.\mathrm{left}$, so
+  \[
+  S_{t+1}=\{s\in S_t : s<k(w)\},\qquad
+  S_t\setminus S_{t+1}=\{s\in S_t : s\ge k(w)\}.
+  \]
+  Consequently, \emph{every removed key is strictly greater than every key remaining in $S_{t+1}$} (and hence than every key remaining in $S_u$ for all later $u\ge t+1$, by (W1)).
+  \item[\textbf{(W3)}] Every access with tag $(H)$ occurs inside a non-pruning primitive (an Eq.~\eqref{eq:167} splay at $x$, $d$, or $z$, or inside Repair A). Its target key belongs to $b.\mathrm{left}$ (the current working tree) at entry to that primitive, and since non-pruning primitives preserve $S$, its target key still belongs to $S$ at exit from that primitive.
+\end{enumerate}
+Also note from \S96 and Proposition~\ref{prop:sim-correct} that the working tree at macro boundaries of a subprogram always has the form $e(L_{\mathrm{out}}, R_{\mathrm{loc}})$ where $e$ is its current external root node ($p$ or $d$ etc.) and $L_{\mathrm{out}}$ is frozen during its subprogram; in particular, during a subprogram with external root node $e$, all keys in its local active material (initially $e.\mathrm{right}$) are $>k(e)$, all keys in frozen left $e.\mathrm{left}$ are $<k(e)$, and $e$ itself stays in $b.\mathrm{left}$ with key $k(e)$ until control returns to its parent.
+
+\begin{proof}[Proof of Lemma~\ref{lem:H-213}]
+\textbf{Step 1: Eq.~\eqref{eq:190} from Table~\ref{tab:sim-accesses}.}
+Collect the $(H)$-tagged entries row by row from Table~\ref{tab:sim-accesses}:
+\begin{itemize}
+  \item ``Initial tree / substitution into an unvisited empty slot'': no accesses; contributes $\varnothing$.
+  \item $\JOIN$ left-input completion ($d(H),b(G),c(G)$): sole $(H)$ entry is $d$. This $d$ is emitted \emph{after} $H(A;d)$ (subprogram $A$ has run with boundary parameter $d$) and \emph{before} entering right input $B$, matching $H(A;d)\,(d)\,H(B;z)$.
+  \item $\JOIN$ right-input completion ($p(L),b(G),c(G)$): no $(H)$ entries; contributes nothing to $H$.
+  \item $\JOIN$ lifting $z$ above $d$ if upper material is present ($z(H),p(L),b(G),c(G)$): sole $(H)$ entry is $z$, emitted after $H(B;z)$; when upper material is absent this row is omitted (Section~\ref{sec:sim-sentinels}), matching $[z]$.
+  \item $\CUT$ splay $x$ ($x(H),b(G),c(G)$): $(H)$ entry $x$, emitted after $H(A;\varnothing)$ (subprogram $A$ runs with no upper material).
+  \item $\CUT$ left-tree repair ($p(L),x(H),c(G)$): sole $(H)$ entry is the second $x$, present iff the left-tree repair is executed, matching $[x\text{ if left-tree repair performed}]$. This row precedes all pruning rows of the $\CUT$.
+  \item All remaining $\CUT$ rows---prune current working root ($b(G)$), pre-prune right child ($v(G),b(G),c(G)$ then prune), and final $p$ lift ($p(L),b(G),c(G)$)---contain only $(L)$ and $(G)$ tags and contribute nothing to $H$.
+\end{itemize}
+This verifies Eq.~\eqref{eq:190} verbatim.
+
+\textbf{Step 2: Collapse adjacent equal entries of $H$.}
+Let $H_c$ be obtained from $H$ by collapsing maximal runs of consecutive equal values. By Lemma~\ref{lem:pattern-closure}(2), $H$ avoids $213$ whenever $H_c$ avoids $213$ (in fact the lemma proves equivalence, and we only need that direction: a $213$ witness in $H$ uses three pairwise distinct values, hence lies in three distinct runs, and lifting to run representatives gives a $213$ witness in $H_c$). We therefore prove $H_c$ avoids $213$. In $H_c$ there is at most one access value per maximal equal-value run of $H$; between two consecutive distinct values of $H_c$ there is \emph{no} $H$ access of a third value, and if the two consecutive runs of $H$ were actually one run they have already been merged.
+
+\textbf{Step 3: The working-tree $H$-invariant at run boundaries.}
+Index the runs of $H$ in chronological order by $r=1,2,\dots,\rho$, with common run value $v_r$ (all $H$ accesses in run $r$ have physical key value $v_r$). Define \emph{block} $r$ to consist of all instructions starting at the first $(H)$ primitive of run $r$ and ending immediately before the first instruction of run $r+1$'s first $(H)$ primitive (for $r=\rho$, ending when the entire program terminates). Thus block $r$ contains all $H$ accesses of value $v_r$ in run $r$, plus all intervening non-$(H)$ instructions and all non-$(H)$ cleanup instructions up to the next $H$ access. Let $S_{(r)}$ denote the working-tree key set at the \emph{end} of block $r$ (immediately before the next $H$ primitive, or at program end).
+
+We prove by structural induction on the non-shared expression that the following assertion $\mathrm{Inv}(E)$ holds for every subprogram invocation of expression $E$ executed with external root node $e$ and frozen left $P_{\mathrm{out}}=e.\mathrm{left}$:
+\begin{enumerate}
+  \item[\textbf{(A)}] At entry to $E$, no key belonging to $E$'s initial local material (the physical keys in $e.\mathrm{right}$ at entry, together with all slot targets preloaded into that region) has been $H$-accessed before entry. Every $H$-target accessed during $E$ (i.e., every value of the subsequence $H$ generated while executing $E$) is a physical key in $e.\mathrm{right}$'s subtree region, hence has key value strictly greater than $k(e)$.
+  \item[\textbf{(B)}] At the end of every block $r$ whose $H$ run belongs to $E$ (including blocks that begin inside a child subprogram of $E$ and end inside $E$'s own boundary/cleanup rows), \emph{every key $s\in S_{(r)}$ that has been $H$-accessed at any time up to that point satisfies $s\le v_r$}.
+\end{enumerate}
+Note that statement (B) quantifies over \emph{all} $H$-accessed keys remaining in $S_{(r)}$, both those from inside $E$ and older external ones. Also note from (A) that all $H$ values generated inside $E$ exceed $k(e)$.
+
+We now prove (A) and (B) by induction over the program constructors.
+
+\emph{Case 1: $E$ is an initial tree or slot substitution ($\mathrm{init}$).}
+By Eq.~\eqref{eq:190}, $E$ emits no $H$ access, so $E$ itself starts no $H$ block (blocks belonging to surrounding parent operations pass through $E$, and their $S$ and $H$-visited sets evolve by non-$(H)$ instructions only). For (A), there are no $H$ targets of $E$; also initial local material is never $H$-accessed before entry by construction. No (B) claim originates inside $E$. We must also ensure parent-level blocks ending immediately after a boundary row see (B); those are checked explicitly in Cases 2 and 3 below.
+
+\emph{Case 2: $E=\JOIN(A,d,B)$, with own upper parameter $z_E$ (possibly absent) and fresh boundary node $d_{\mathrm{node}}$.}
+Here external root node is $e=p$, and at entry working tree is $p(P,I_E)$. We verify (A): $A$ starts immediately at $E$'s start, so no $H$ access has occurred since entry to $E$; by induction on $A$, no key of $A$'s initial local material has been $H$-accessed, and every $H$ target of $A$ lies in $A$'s local material, which lies in $p.\mathrm{right}$ (all keys $>k(p)$). Boundary values $d$ and $z$ accessed by $E$ itself are nodes in $b.\mathrm{left}$ inside $p.\mathrm{right}$ (physical keys $>k(p)$; for $z$ this is the upper-bound node above $T_B$ inside $p.\mathrm{right}$). Hence all $H$ values emitted by $E$ exceed $k(p)$, proving (A).
+
+For (B), we trace the blocks generated during $E$ in chronological order.
+\begin{itemize}
+  \item \emph{Blocks arising from $A$ (which runs with boundary parameter $d$).} By induction hypothesis (B) applied to $A$, at the end of each block internal to $A$ every $H$-accessed key in $S$ is $\le$ that block's value. Between the end of $A$'s last internal block and $E$'s own $d(H)$ row, only non-$(H)$ instructions occur (finishing $A$'s last cleanup---all non-prune or prune cleanups of $A$ are already inside $A$'s last block by our definition of blocks extending to the next $H$ primitive anywhere in the program---and then the non-pruning row $d(H),b(G),c(G)$). Therefore at the start of the $d(H)$ primitive, $S$ equals $S$ at the end of $A$'s last block and $b.\mathrm{left}$ has the form $p(P,d(T_A,I_B))$ (up to the final local shape delivered by $A$'s interface, Proposition~\ref{prop:sim-correct}). Since $d(H),b(G),c(G)$ is non-pruning, $S$ is unchanged by it.
+  \item \emph{The block containing the boundary run $d$ ($v_r=k(d_{\mathrm{node}})$, physical key of the $d$ node).} At the end of the cleanup following $d(H)$ up to the first $H$ primitive inside $B$, the working tree is $p(P,d(T_A,I_B))$ (after the non-pruning $d$ lift) with external root for $B$ equal to the $d$ node; local material of $B$ occupies $d.\mathrm{right}=I_B$ and its frozen left is $p(P,T_A)$. Which $H$-accessed keys lie in $S_{(r)}=\mathrm{keys}(b.\mathrm{left})$ at that moment? They can only be: (i) keys in $P$ or $p$ (all $<k(d)$, since $p<d$ and $P<p$); (ii) keys in $T_A$ (all $<k(d)$ by BST order of root $d$); or (iii) keys inside $I_B$. Every key in $I_B$ was preloaded unsearched material and, by Lemma~\ref{lem:subst} and (I2) together with induction (A), \emph{never accessed at all during $A$ and never $H$-accessed before $A$}, hence no key in $I_B$ has been $H$-accessed up to this moment! Therefore \emph{every} $H$-accessed key present in $S_{(r)}$ has value $<k(d)=v_r$, proving $s\le v_r$ and hence (B) for this block. (If the immediately following run of $H$ has the same value $v_r$, it is merged into this same run in $H_c$, so no separate check is needed.)
+  \item \emph{Blocks arising from $B$ (which runs with external root node $d$ and local material $I_B=d.\mathrm{right}$).} At entry to $B$, (A) holds: $I_B$ was never $H$-accessed before or during $A$ (proved just above), and all $H$ targets inside $B$ lie in $B$'s local material subtree under $d$, hence have physical key $>k(d)$ by BST order. Moreover, throughout execution of $B$, old $H$-accessed keys lying in $b.\mathrm{left}$ outside $B$'s local material sit in the frozen left $d.\mathrm{left}$ (whose keys are all $<k(d)$) or at nodes above it; frozen left $p(P,T_A)$ is never moved into $B$'s active local material (Proposition~\ref{prop:sim-correct}: $b.\mathrm{left}=d(p(P,T_A),R_B)$ at interface boundaries inside $B$). Thus every old external $H$-accessed key present in $b.\mathrm{left}$ has value $<k(d)<u$ for every local $H$ value $u$ generated inside $B$. Combining this with induction (B) applied to $B$ (bounding local $H$-visited keys remaining in local working material by the current block value $u$) proves (B) for every block internal to $B$.
+  \item \emph{Blocks extending past $B$'s end into $E$'s closing rows ($p(L),b(G),c(G)$ and optional $z(H)$ row).} The last block(s) inside $B$ already include all non-$(H)$ cleanup instructions up to the next $H$ access anywhere in the program. If the next $H$ access is outside $E$ (when $z_E$ is absent and no $z(H)$ row runs), then at the end of that block all non-pruning rows $p(L),b(G),c(G)$ of $E$ have executed without changing $S$; by induction on $B$ at its last block end plus the fact that splay triples on $p,b,c$ only permute keys already in $b.\mathrm{left}$ (no new $H$-accessed keys exist, and keys that left $b.\mathrm{left}$ earlier cannot re-enter by Lemma~\ref{lem:discard-right}), (B) continues to hold. If $E$ has upper parameter $z_E$ present, the $z(H)$ access begins the next run (its value $v_{r+1}$ is the physical key of the $z$ node); its block end is after the non-pruning row $z(H),p(L),b(G),c(G)$ (Repair B macro, non-pruning, $S$ unchanged). At that point $b.\mathrm{left}=p(P,z(d(T_A,T_B),Z))$ by Proposition~\ref{prop:sim-correct} (Section~\ref{sec:sim-sentinels}, line on JOIN interface). Every key of $b.\mathrm{left}$ lies in one of four sets: $P\cup\{p\}\cup T_A\cup T_B$ or $\{z\}$ or $Z$. Keys in $P,p,T_A,T_B$ all satisfy key $<k(z)$ (since $P,p,T_A$ are below $d$ and $d<z$, and $T_B$ is in $z.\mathrm{left}$ so its keys are $<k(z)$). Keys in $Z$ belong to the upper material $Z$ which was preloaded unsearched and never $H$-accessed (same preloading/Substitution Lemma argument: $Z$'s internal nodes were never search targets, and $Z$ keys were never targets of $H$). Hence \emph{every} $H$-accessed key present in $b.\mathrm{left}$ at the end of this block lies in $P\cup\{p\}\cup T_A\cup T_B$ and has value $<k(z)=v_{r+1}$, proving (B) for the block containing $z(H)$. Between that block end and the next $H$ access no new $H$ access occurs, and each intervening micro-step either preserves $S$ or replaces $S$ by a subset (W1); hence the property ``every key in $S$ that has been $H$-accessed has value $\le v_{r+1}$'' is preserved at every later boundary until the next $H$ access, and in particular at the next block end.
+\end{itemize}
+
+\emph{Case 3: $E=\CUT(A,x)$ with boundary target $x$ and optional upper material $Z$ (its upper parameter $z$ in Eq.~\eqref{eq:190} is either absent or present, with $x$ serving as $z$ when present).}
+External root node is $p$. For (A): $A$ starts immediately at $E$'s entry, so by induction (A) for $A$ all $H$ values inside $A$ lie in local material ($>k(p)$); the CUT target $x$ is either an existing key of local working tree or a slot target preloaded inside local material (I2), hence its physical key satisfies $k(x)>k(p)$. So every $H$ value emitted by $E$ is $>k(p)$.
+
+For (B), all blocks internal to $A$ satisfy (B) by induction on $A$ (with external root $p$). Consider now the $H$ run(s) starting at the first $x(H)$ access of this CUT. Because collapsing consecutive equal entries merges the first $x$ with the repair $x$ (if present), there is exactly \emph{one} run of $H_c$ associated with $x$ in this CUT: if left-tree repair is executed, the next $H$ access after the first $x(H)$ is the repair $x(H)$ of the same value $x$ (no $H$ access intervenes), so block $r$ of this run continues through the repair row $p(L),x(H),c(G)$ \emph{and} through all subsequent pruning and lift rows of the CUT right up to the next $H$ access (or program end). If no repair is executed, block $r$ also runs from the first $x(H)$ through all pruning and lift rows of the CUT to the next $H$ access.
+
+At the end of block $r$, all pruning rows of this CUT have been executed:
+\begin{itemize}
+  \item \textbf{No upper material.} By Proposition~\ref{prop:sim-correct} (Section~\ref{sec:sim-sentinels}, CUT without upper material), $b.\mathrm{left}=p(P,T_E)$ and $S_{(r)}=\mathrm{keys}(b.\mathrm{left})$. Every key in $P$ is $<k(p)$, $k(p)<k(x)$ (since $x$ was in local material of $p$), and every key in $T_E$ (strict left of $x$) is $<k(x)$. Hence \emph{every key of $S_{(r)}$ has value $<k(x)$}, so every $H$-accessed key in $S_{(r)}$ trivially satisfies $s<k(x)=v_r$. This proves (B).
+  \item \textbf{With upper material.} By Proposition~\ref{prop:sim-correct} (CUT with upper material, $x$ serving as $z$), $b.\mathrm{left}=p(P,x(T_E,Z))$. The keys of $S_{(r)}$ partition into keys of $P$ ($<k(p)$), $\{k(p)\}$ ($<k(x)$), $T_E$ (keys $<k(x)$ by BST order), $\{k(x)\}$ itself, and $Z$ (keys $>k(x)$, hanging in $x.\mathrm{right}$). The subtree $Z$ consists of preloaded upper material whose internal nodes were never search targets (Substitution Lemma, (I2)); in particular, no key of $Z$ has ever been $H$-accessed. Every $H$-accessed key in $S_{(r)}$ therefore lies in $P\cup\{k(p)\}\cup T_E\cup\{k(x)\}$, all of which are $\le k(x)=v_r$. This proves (B) whether or not the repair occurred (splays in repair do not change which keys exist in $b.\mathrm{left}$ or add $H$-accessed keys beyond the run value $x$ itself).
+\end{itemize}
+This completes the induction and proves both (A) and (B) at every block end.
+
+\textbf{Step 4: Excluding $213$ in $H_c$.}
+Suppose for contradiction that $H_c$ contains $213$. By definition there are three run indices $r_1<r_2<r_3$ in $H_c$ (with values $v_{r_1},v_{r_2},v_{r_3}$ pairwise distinct by the rank condition of a pattern) such that
+\[
+v_{r_2}<v_{r_1}<v_{r_3}
+\]
+($u_1=v_{r_1}$ has middle rank $2$, $u_2=v_{r_2}$ has smallest rank $1$, $u_3=v_{r_3}$ has largest rank $3$).
+
+Let $w=v_{r_1}$ be the physical key value of the first selected entry, and consider the moment $t^{*}$ which is the \emph{end of block $r_2$} (where $v_{r_2}$ is the second selected value). Key $w$ was $H$-accessed during run $r_1<r_2$, so it belongs to the set of $H$-accessed keys up to block $r_2$. By property (B) at the end of block $r_2$, every key $s\in S_{(r_2)}$ that has been $H$-accessed up to that point satisfies $s\le v_{r_2}$. Since $w$ is $H$-accessed and $w=v_{r_1}>v_{r_2}$, we cannot have $w\in S_{(r_2)}$. Hence
+\[
+w\notin S_{(r_2)}.
+\]
+Now trace $S$ over micro-boundaries between run $r_1$ and the end of block $r_2$. Key $w$ was $H$-accessed in run $r_1$, and by (W3) its target physical key belongs to $S$ at exit from its $H$ primitive, so $w\in S_{t_0}$ at some micro-boundary $t_0$ preceding the end of block $r_2$. Let $t_2$ denote the micro-boundary at the end of block $r_2$, so $w\notin S_{t_2}$. Since $S$ is monotone under inclusion (W1) and $w\in S_{t_0}$ for some $t_0<t_2$ while $w\notin S_{t_2}$, there is a last micro-boundary $t^{*}$ with $t_0\le t^{*}<t_2$ such that $w\in S_{t^{*}}$, and the very next micro-step $t^{*}\to t^{*}+1$ removes $w$ from $S$. By (W2), that micro-step removes a pure key-order suffix: for some cutoff $\kappa$ the removed set is $\{s\in S_{t^{*}}:s\ge \kappa\}$ and the kept set is $S_{t^{*}+1}=\{s\in S_{t^{*}}:s<\kappa\}$. Because $w$ is removed, $w\ge\kappa$. Therefore every key $s\in S_{t^{*}+1}$ satisfies $s<\kappa\le w$, i.e.
+\[
+s<w\quad\text{for every }s\in S_{t^{*}+1}.
+\]
+Finally, by monotonicity $S_u\subseteq S_{t^{*}+1}$ (W1) for all later micro-boundaries $u$, so \emph{no key of value $\ge w$ can belong to $b.\mathrm{left}$ at any micro-boundary after $t^{*}$} (every key present in $b.\mathrm{left}$ later lies in $S_{t^{*}+1}$ and hence has value $<w$).
+
+Now consider the third selected entry of our assumed $213$ witness, which belongs to run $r_3>r_2$. Its value $v_{r_3}$ is $H$-accessed during run $r_3$. By (W3), an $H$ access targets a key in the working tree $b.\mathrm{left}$ at entry to its primitive, so $v_{r_3}\in S_{t_{\mathrm{access}}}$ at some micro-boundary $t_{\mathrm{access}}$ inside run $r_3$. Since $r_3>r_2$ and $t^{*}$ is at or before the end of block $r_2$, $t_{\mathrm{access}}>t^{*}$. Applying the inequality above at $t_{\mathrm{access}}$ gives
+\[
+v_{r_3}<w=v_{r_1}.
+\]
+This contradicts $v_{r_3}>v_{r_1}$ from the $213$ pattern condition. Therefore $H_c$ avoids $213$, and by Lemma~\ref{lem:pattern-closure}(2) $H$ itself avoids $213$.
+\end{proof}
+
+\subsection{$L$ avoids $312645$}
+
+\begin{lemma}[Stack discipline lemma; ASTRA \S107.3 lines 4689--4699]\label{lem:stack-312645}
+Consider a stack of frames (initially containing one bottom frame with value $p_0$). Each frame receives its value once at creation and keeps that value for its entire lifetime; once popped, a frame instance never returns to the stack. At each step the operation is either push a new frame with a given value on top, pop the current top frame (if nonempty), or read the value at the top of the stack. Suppose the sequence of pushed values, in chronological push order (including the initial bottom frame value $p_0$ as the first push), avoids $213$. Then the word $R$ of all values obtained by top-of-stack reads avoids the permutation $312645$:
+\[
+312645\not\preceq R.
+\]
+\end{lemma}
+\begin{proof}
+Recall that $312645$ is the $6$-term pattern whose $1$-based relative rank tuple is $(3,1,2,6,4,5)$. Suppose for contradiction that $R$ contains $312645$: there are six read operations at pairwise distinct times whose values have relative rank sequence $(3,1,2,6,4,5)$. Label these six selected keys by increasing \emph{value} as $K_1<K_2<K_3<K_4<K_5<K_6$ (so $K_k$ is the $k$-th smallest among the six selected values). Since the $1$st read has rank $3$, the $2$nd rank $1$, the $3$rd rank $2$, the $4$th rank $6$, the $5$th rank $4$, and the $6$th rank $5$, writing $t(K)$ for the designated read time of key $K$ gives the strict timeline
+\[
+t(K_3)<t(K_1)<t(K_2)<t(K_6)<t(K_4)<t(K_5).
+\]
+
+For each $k\in\{1,\dots,6\}$, let $\mathcal{F}_k$ denote the single frame instance present on the stack at time $t(K_k)$ whose key equals $K_k$ (since the read at $t(K_k)$ reads the top of stack, take $\mathcal{F}_k$ to be the frame instance on top at that instant). Because a frame instance never changes its key value during its lifetime, and $K_1,\dots,K_6$ are pairwise distinct values, the six frame instances $\mathcal{F}_1,\dots,\mathcal{F}_6$ are pairwise distinct. Write $\mathrm{push}(\mathcal{F})$ and $\mathrm{pop}(\mathcal{F})$ for the creation time and removal time of frame instance $\mathcal{F}$ (with $\mathrm{pop}(\mathcal{F})=+\infty$ if never popped). Since $\mathcal{F}_k$ is on top of the stack at time $t(K_k)$, it was pushed strictly before $t(K_k)$ and has not been popped by $t(K_k)$, so its frame lifetime contains $[ \mathrm{push}(\mathcal{F}_k), t(K_k)]$ with $\mathrm{push}(\mathcal{F}_k)<t(K_k)$. Also, since all six read times are distinct and push/pop operations and reads occur on a discrete chronological timeline, all events at distinct times are strictly ordered.
+
+Abbreviate $\mathrm{push}(\mathcal{F}_k)$ by $\pi_k$ and $t(K_k)$ by $\tau_k$. Then the timeline hypothesis is
+\[
+\tau_3<\tau_1<\tau_2<\tau_6<\tau_4<\tau_5.
+\]
+
+\textbf{Step 1: The push times of $\mathcal{F}_1,\mathcal{F}_2,\mathcal{F}_3$ cannot satisfy $\pi_1<\pi_2<\pi_3$.}
+Suppose for contradiction $\pi_1<\pi_2<\pi_3$. Since frame $\mathcal{F}_3$ is read on top at time $\tau_3$, we have $\pi_3<\tau_3$. Also $\mathcal{F}_1$ and $\mathcal{F}_2$ are still on the stack at times $\tau_1$ and $\tau_2$ respectively (a read at time $t$ finds its frame on the stack at time $t$, so it cannot have been popped before $t$). Because $\tau_3<\tau_1$ and $\tau_3<\tau_2$, neither $\mathcal{F}_1$ nor $\mathcal{F}_2$ has been popped by time $\tau_3$. Thus at time $\tau_3$ all three frames $\mathcal{F}_1,\mathcal{F}_2,\mathcal{F}_3$ are on the stack; since $\pi_1<\pi_2<\pi_3$, their vertical order from bottom to top has $\mathcal{F}_1$ below $\mathcal{F}_2$ below $\mathcal{F}_3$ ($\mathcal{F}_3$ on top).
+
+To read $\mathcal{F}_1$ at time $\tau_1>\tau_3$, frame $\mathcal{F}_1$ must be on top of the stack at time $\tau_1$. In particular $\mathcal{F}_2$, which was above $\mathcal{F}_1$ at time $\tau_3$, cannot still be on the stack above $\mathcal{F}_1$ at time $\tau_1$ (relative vertical order of two frames both continuously on the stack never changes, and no frame is inserted beneath an existing frame). Hence $\mathcal{F}_2$ must have been popped at some time $p$ with $\tau_3<p<\tau_1$ (or popped at $\tau_1$ before the read, still giving $p\le \tau_1<\tau_2$). Therefore $\mathrm{pop}(\mathcal{F}_2)\le \tau_1<\tau_2$. But a popped frame instance never returns to the stack, so $\mathcal{F}_2$ cannot be on top of the stack and read at time $\tau_2>\tau_1$, contradicting the hypothesis that $\mathcal{F}_2$ is read at $\tau_2$. Hence $\pi_1<\pi_2<\pi_3$ is impossible.
+
+\textbf{Step 2: Every high frame $\mathcal{F}_4,\mathcal{F}_5,\mathcal{F}_6$ is pushed before some inversion frame $\mathcal{F}_v$.}
+The three push times $\pi_1,\pi_2,\pi_3$ belong to three distinct push operations and are pairwise distinct. Step 1 ruled out $\pi_1<\pi_2<\pi_3$. Now either $\pi_2<\pi_1$, in which case we take $(u,v)=(2,1)$ (so $u=2>1=v$ and $\pi_u=\pi_2<\pi_1=\pi_v$); or else $\pi_1<\pi_2$, and because $\pi_1<\pi_2<\pi_3$ is excluded we must have $\pi_3<\pi_2$, in which case we take $(u,v)=(3,2)$ (so $u=3>2=v$ and $\pi_u=\pi_3<\pi_2=\pi_v$). In both cases we obtain $u,v\in\{1,2,3\}$ with $u>v$ and $\pi_u<\pi_v$.
+
+Now fix any $h\in\{4,5,6\}$. We claim $\pi_h<\pi_v$ (frame $\mathcal{F}_h$ is pushed before frame $\mathcal{F}_v$). Push times of distinct frames are distinct, so if $\pi_h\not<\pi_v$ then $\pi_h>\pi_v$. Together with $\pi_u<\pi_v$ this gives three push events in strict chronological order
+\[
+\pi_u<\pi_v<\pi_h.
+\]
+What are the values pushed in this chronological order? Their key values are $K_u, K_v, K_h$. Since $v<u$ and $u\le 3<4\le h$, we have $K_v<K_u<K_h$. Among these three values, the 1st pushed ($K_u$) is the middle value (rank $2$), the 2nd pushed ($K_v$) is the smallest (rank $1$), and the 3rd pushed ($K_h$) is the largest (rank $3$). Their relative $1$-based ranks in chronological push order are therefore $(2,1,3)$: a $213$ occurrence in the push sequence of the stack! This contradicts the hypothesis that the push sequence avoids $213$. Hence $\pi_h<\pi_v$ for every $h\in\{4,5,6\}$.
+
+\textbf{Step 3: High frames are read in the exact reverse of their push order, yielding $213$.}
+Fix again $u,v$ from Step 2 and note $v\in\{1,2,3\}$, so $\tau_v\in\{\tau_1,\tau_2,\tau_3\}$. From $\tau_3<\tau_1<\tau_2<\tau_6<\tau_4<\tau_5$ we have $\tau_1,\tau_2,\tau_3$ all strictly less than $\tau_6,\tau_4,\tau_5$, hence
+\[
+\tau_v<\tau_6,\qquad \tau_v<\tau_4,\qquad \tau_v<\tau_5.
+\]
+Each high frame $\mathcal{F}_h$ ($h\in\{4,5,6\}$) is on the stack continuously from its push $\pi_h$ until at least its designated read time $\tau_h$ (it cannot be popped before it is read on top at $\tau_h$). By Step 2, $\pi_h<\pi_v<\tau_v<\tau_h$. Therefore at time $\tau_v$:
+\begin{itemize}
+  \item $\mathcal{F}_v$ is on the stack (its own lifetime contains $[\pi_v,\tau_v]$);
+  \item all three high frames $\mathcal{F}_4,\mathcal{F}_5,\mathcal{F}_6$ are on the stack (each was pushed at $\pi_h<\tau_v$ and is not popped until at least $\tau_h>\tau_v$);
+  \item each high frame was pushed before $\mathcal{F}_v$ ($\pi_h<\pi_v$), so all three high frames lie \emph{below} $\mathcal{F}_v$ on the stack at time $\tau_v$.
+\end{itemize}
+
+We now prove a pairwise ordering claim: for all $a,b\in\{4,5,6\}$ with $a\ne b$,
+\begin{equation}
+\mathrm{push}(\mathcal{F}_a)<\mathrm{push}(\mathcal{F}_b)\ \Longrightarrow\ \tau_b<\tau_a .
+\label{eq:stack-exchange}
+\end{equation}
+Indeed, suppose $\pi_a<\pi_b$ and assume for contradiction $\tau_a<\tau_b$. Since $\mathcal{F}_b$ is read on top of the stack at time $\tau_b$, it remains unpopped throughout $[\pi_b,\tau_b]$, hence in particular it is still on the stack at time $\tau_a<\tau_b$. Frame $\mathcal{F}_a$ was pushed at $\pi_a<\pi_b$ and also remains on the stack at $\tau_a$ (its own read time), and no push inserts a frame below an existing frame. Therefore at time $\tau_a$ frame $\mathcal{F}_b$ lies \emph{above} frame $\mathcal{F}_a$ on the stack. But at time $\tau_a$ frame $\mathcal{F}_a$ is read as the \emph{top} of the stack, contradiction. This proves \eqref{eq:stack-exchange}. Since push times and the six designated read times are each pairwise distinct, taking contrapositives in \eqref{eq:stack-exchange} gives the equivalent rule
+\[
+\tau_a<\tau_b\ \Longrightarrow\ \pi_b<\pi_a
+\qquad(a,b\in\{4,5,6\},\ a\ne b).
+\]
+
+Apply this to the three known read-time inequalities among $\tau_6,\tau_4,\tau_5$:
+Applying this rule to $\tau_4<\tau_5$ gives $\pi_5<\pi_4$, and applying it to $\tau_6<\tau_4$ gives $\pi_4<\pi_6$. Chaining these two push-time inequalities gives
+\[
+\pi_5<\pi_4<\pi_6,\qquad\text{i.e.}\qquad
+\mathrm{push}(\mathcal{F}_5)<\mathrm{push}(\mathcal{F}_4)<\mathrm{push}(\mathcal{F}_6).
+\]
+Hence three push events occur in chronological order with pushed key values $K_5, K_4, K_6$. Among the three values $K_4<K_5<K_6$, their relative $1$-based ranks are: $K_5$ has rank $2$, $K_4$ has rank $1$, $K_6$ has rank $3$. So in chronological push order their rank tuple is $(2,1,3)=213$, a $213$ occurrence in the push sequence, contradicting the avoidance hypothesis. Therefore $L$'s underlying read word $R$ avoids $312645$.
+\end{proof}
+
+\begin{lemma}[$L$ avoids $312645$; ASTRA \S107.3 lines 4691 and 4693]\label{lem:L-312645}
+The subsequence $L$ of lower-bound accesses in Table~\ref{tab:sim-accesses} avoids $312645$.
+\end{lemma}
+\begin{proof}
+We exhibit an explicit stack process whose top-of-stack reads, in order, are exactly $L$, and whose push sequence avoids $213$, then apply Lemma~\ref{lem:stack-312645}.
+
+Let $p_0$ be the outermost external root key of the whole simulation, chosen (by placing the outermost external root below all other initial physical keys, with empty outer frozen left $P=\varnothing$ if desired, exactly as in \S96.1 where all initial keys except $p,P$ exceed $p$ and the outermost boundary can be taken below all working keys; ASTRA line 4691 states $p_0$ is the global minimum key) so that $p_0$ is the global minimum key of $T_{\mathrm{init}}$. Initialize the stack with a single bottom frame carrying value $p_0$.
+
+We tie pushes and pops to the execution of Eq.~\eqref{eq:190} / the program instructions of Section~\ref{sec:sim-single} as follows:
+\begin{itemize}
+  \item Initially, the bottom frame value is $p_0$ (counted as the first push).
+  \item Whenever the program executes the middle boundary $d$ of the $\JOIN(A,d,B)$ formula in Eq.~\eqref{eq:190}---i.e.\ immediately after completing the $d(H),b(G),c(G)$ row that finishes left input $A$ and right before entering right input $B$---push a new stack frame with value $d$ associated to this $\JOIN$ node. (We place this push immediately after the $d(H)$ splay and before $b(G),c(G)$; pushes themselves never read the stack, so placing the push among adjacent non-$(L)$ instructions never changes any subsequent stack-top read.)
+  \item When right input $B$ finishes and control returns to the parent interface---immediately \emph{before} the $p(L),b(G),c(G)$ row that splays $p$ to lift it back to root (Table row ``right input finished, lift $p$ back'')---pop the frame belonging to that $\JOIN$'s $d$. Note ASTRA line 4691: ``$L$ accesses read the current stack top, including the $p$ after the right input has finished and popped back to the parent level.''
+  \item Left input $A$ of a $\JOIN$ and the argument subprogram $A$ of a $\CUT$ execute with unchanged external root $p$, and we perform no push or pop on entering them (``left input and cut subprograms reuse the current lower bound,'' line 4691).
+\end{itemize}
+
+We claim that by induction on program structure, at every moment during the execution of a subprogram with external root key $p_{\mathrm{cur}}$, the stack top value equals $p_{\mathrm{cur}}$ except while a right sub-input is active with its own pushed boundary frame (which then IS that right sub-input's external root). Formally, prove by structural induction: whenever subprogram $E$ with external root $p_E$ executes any $(L)$-tagged instruction, the current stack top equals $p_E$ (the physical key of external root $p_E$), and the frame at stack top belongs to the active boundary context of $p_E$.
+\begin{itemize}
+  \item \emph{$\mathrm{init}$:} emits no instruction and no $L$ access; stack untouched.
+  \item \emph{$\JOIN(A,d,B)$ with external root $p$:} run $A$ with external root $p$ and unchanged stack. By induction on $A$, all $(L)$ accesses inside $A$ read stack top $=p$, which is external root of $A$. After $A$ returns, execute $d(H),b(G),c(G)$ (no $L$ accesses), then push frame with value $d$. Now stack top is $d$ (physical key of boundary node $d$), which IS the external root of $B$'s program (\S96.2: $B$ runs with external root $d$). Run $B$: by induction on $B$, every $(L)$ access inside $B$ reads stack top $=d$ (the external root passed to $B$). When $B$ returns, pop the $d$ frame: stack top returns to whatever it was before pushing $d$, which by induction on the outer context was $p$ (the external root of this $\JOIN$). Then execute row $p(L),b(G),c(G)$: its $p(L)$ reads stack top $=p$, matching its actual target $p$ (Proposition~\ref{prop:sim-correct}: $p$ is splayed to lift it back). If a $z$ lift row follows ($z(H),p(L),b(G),c(G)$), note $p(L)$ inside Repair B also targets this same external root $p$ (Lemma~\ref{lem:repairs} Repair B: local keys $p<d<z$, second splay target is $p$): stack was not changed since popping $d$, so stack top is still $p$, matching the target $p(L)$.
+  \item \emph{$\CUT(A,x)$ with external root $p$:} run $A$ with external root $p$ and unchanged stack; induction on $A$ covers $L$ reads inside $A$. Subsequent $L$ accesses in this CUT are: $p(L)$ in left-tree repair row $p(L),x(H),c(G)$, and $p(L)$ in lift-$p$ rows $p(L),b(G),c(G)$ (Table~\ref{tab:sim-accesses}). None of the intervening operations in this CUT pushes or pops a frame (only $\JOIN$ right-input boundaries push/pop, and all $\JOIN$s strictly inside $A$ or inside $B$ balanced their pushes and pops before returning to CUT boundary rows). Hence stack top is still $p$ at each of these rows, and in each row the actual splay target of that $p(L)$ access is the external root $p$ (Lemma~\ref{lem:repairs} Repair A splays physical key $p$ first; lift-$p$ row splays $p$). So stack-top read equals $p$, matching $W$.
+\end{itemize}
+Thus the word of stack-top read values is literally $L$ (same length and same entries in the same order).
+
+Finally, examine the push sequence: it consists of the initial value $p_0$ followed by the values $d$ pushed at $\JOIN$ boundaries in chronological order. Each pushed $d$ is one of the $(d)$ entries emitted in Eq.~\eqref{eq:190} ($H(\JOIN(A,d,B);z)$ emits $d$ at exactly that moment). Therefore the sequence of pushed values after $p_0$ is a \emph{subsequence} of $H$ (in chronological order, a subset of the entries of $H$). By Lemma~\ref{lem:H-213} $H$ avoids $213$, and by subsequence heredity (Lemma~\ref{lem:pattern-closure}(1)) this subsequence of $d$-values also avoids $213$. Appending $p_0$ at the very front cannot create a $213$ occurrence because $p_0$ is the global minimum key: in any three-term occurrence with rank tuple $(2,1,3)$, either the global minimum occupies the first position (rank $2$, middle value), forcing a later second-position value smaller than it---impossible for a global minimum---or it occupies the second position (rank $1$, smallest value), forcing an earlier first-position index---impossible at first position---or it occupies the third position (rank $3$), also impossible at index $1$. Hence the full push sequence avoids $213$. By Lemma~\ref{lem:stack-312645}, $L$ avoids $312645$.
+\end{proof}
+
+\subsection{$G$ avoids $1234$}
+
+\begin{lemma}[$G$ avoids $1234$; ASTRA \S107.4 lines 4701--4703]\label{lem:G-1234}
+The subsequence $G$ of sentinel and pre-prune accesses in Table~\ref{tab:sim-accesses} is the union (order-preserving merge) of three non-increasing subsequences in value, and hence avoids $1234$. Consequently its longest strictly increasing value subsequence satisfies $\LIS(G)\le 3$.
+\end{lemma}
+\begin{proof}
+Partition the occurrences of $G$ into three disjoint classes according to their syntactic row in Table~\ref{tab:sim-accesses}:
+\begin{enumerate}
+  \item \emph{Inner-sentinel $b$ accesses} (every occurrence tagged $b(G)$): rows $d(H),b(G),c(G)$, $p(L),b(G),c(G)$, $z(H),p(L),b(G),c(G)$, $x(H),b(G),c(G)$, prune row $b(G)$, pre-prune row $v(G),b(G),c(G)$, and CUT lift row $p(L),b(G),c(G)$. Between two consecutive $b(G)$ accesses, how does the physical key currently playing the role $b$ (inner sentinel) change? Only a prune changes sentinel roles, via the rule $(b,c)\leftarrow(v,b)$ (Lemma~\ref{lem:prune}, ASTRA line 4703): new $b$ is physical key $v$, old $b$ was physical key $b_{\mathrm{old}}$, and the sentinel ordering invariant $v<b<c$ (Eq.~\eqref{eq:sent-inv} and $v$ inside working tree below inner sentinel $b$: $v<b$) gives $v<b_{\mathrm{old}}$. Non-prune instructions do not change the inner sentinel physical key. Hence along the sequence of $b(G)$ accesses, the accessed physical key values are non-increasing (equal when $b$ unchanged, strictly smaller right after a prune).
+  \item \emph{Outer-sentinel $c$ accesses} (every occurrence tagged $c(G)$): outer sentinel roles change only at prune via $(b,c)\leftarrow(v,b)$, where new $c$ = old $b$ and $b_{\mathrm{old}}<c_{\mathrm{old}}$. Non-prune instructions leave $c$ unchanged. Hence the key values of $c(G)$ accesses are non-increasing in chronological order.
+  \item \emph{Pre-prune right-child $v$ accesses} (the leading $v(G)$ in rows ``first rotate right child $v$ to working root to be pruned,'' i.e. $v(G),b(G),c(G)$): at such a row $v$ is the right child to be pruned next, and immediately after this triple the program executes the prune row removing current working root $v$ (ASTRA line 4703: ``the $v$ accessed early in order to prune the right child is immediately pruned as working root, and the next such $v$ is smaller''). More explicitly, by (W2) each prune removes a pure key-order suffix $\{s\in S:s\ge\kappa\}$ of the working-tree keys, strictly lowering the maximum surviving working-tree key below $k(v)$ (since $v$ itself is the pruned working root, $k(v)$ is removed from $b.\mathrm{left}$, and all keys remaining in the working tree are $<k(v)$). The next pre-prune $v_{\mathrm{next}}$ is accessed from inside the current working tree (it is a right child inside $b.\mathrm{left}$ at that later moment, hence its key belongs to the then-current $S$, which by (W1) is a subset of the keys surviving after the previous prune). Therefore $k(v_{\mathrm{next}})<k(v)$. So the $v(G)$-only values form a strictly decreasing (hence non-increasing) subsequence.
+\end{enumerate}
+Every $G$ access is $b(G)$, $c(G)$, or that leading $v(G)$, so these three classes partition $G$ and $G$ is their order-preserving interleaving. Now if $1234\preceq G$, there are four selected positions $p_1<p_2<p_3<p_4$ in $W$ (indices restricted to $G$ occurrences) with strictly increasing key values $u_1<u_2<u_3<u_4$. By pigeonhole over the three classes, two selected positions $p_i<p_j$ ($i<j$) lie in the \emph{same} class. Because positions inside one class preserve their relative order from $G$, this pair is a two-term subsequence of that non-increasing class, forcing $u_i\ge u_j$, contradicting $u_i<u_j$. Hence $1234\not\preceq G$ and $\LIS(G)\le 3$ (where $\LIS$ measures strictly increasing value subsequences).
+\end{proof}
+
+\subsection{Interleaving substitution and the fixed pattern of length $72$}
+
+\begin{definition}[{Substitution $\alpha[\beta]$ of patterns}]\label{def:pattern-subst}
+Let $\alpha$ be a permutation of $\{1,\dots,a\}$ and $\beta$ a permutation of $\{1,\dots,b\}$. Their \emph{substitution} (inflation) $\alpha[\beta]$ is the permutation of $\{1,\dots,a\cdot b\}$ whose value at position $(i-1)b+j$ (for $i\in\{1,\dots,a\}$, $j\in\{1,\dots,b\}$) is given by: block $i$ (positions $(i-1)b+1,\dots,ib$) is assigned relative value block $\alpha_i$ among the $a$ blocks, so the rank at position $(i-1)b+j$ in $\{1,\dots,ab\}$ is
+\[
+(\alpha_i-1)\,b+\beta_j .
+\]
+In words: replace each entry $\alpha_i$ of $\alpha$ by a block of length $b$ whose internal relative ranks follow $\beta$, with all cross-block comparisons between entries of block $i$ and block $i'$ decided by the relative order of $\alpha_i$ and $\alpha_{i'}$.
+\end{definition}
+Note $\alpha[\beta]$ is indeed a permutation of $\{1,\dots,ab\}$: as $(i,j)$ ranges over $\{1,\dots,a\}\times\{1,\dots,b\}$, $(\alpha_i-1)b+\beta_j$ is a bijection onto $\{1,\dots,ab\}$ (Euclidean division by $b$ recovers unique $\alpha_i\in\{1,\dots,a\}$ and $\beta_j\in\{1,\dots,b\}$, and $\alpha,\beta$ are permutations). Its size is $|\alpha[\beta]|=|\alpha|\cdot|\beta|$.
+
+\begin{lemma}[Interleaving substitution lemma; ASTRA \S107.5 lines 4705--4707]\label{lem:interleave-subst}
+Let $\alpha,\beta$ be permutations of sizes $a$ and $b$. If a word $X$ avoids $\alpha$, a word $Y$ avoids $\beta$, and a word $Z$ is an order-preserving interleaving (shuffle) of $X$ and $Y$---meaning there is a partition of the positions of $Z$ into two disjoint subsets $S_X,S_Y$ such that $Z$ restricted to $S_X$ (in position order) is $X$ and $Z$ restricted to $S_Y$ is $Y$---then $Z$ avoids $\alpha[\beta]$.
+\end{lemma}
+\begin{proof}
+Suppose for contradiction $\alpha[\beta]\preceq Z$. There exist $ab$ strictly increasing positions $p_1<\dots<p_{ab}$ in $Z$ (1-based indices of $Z$); write the selected values as $w_r:=Z_{p_r}$, which are pairwise distinct by definition of pattern containment. By hypothesis their relative ranks equal $\alpha[\beta]$, so the relative $1$-based ranks of $(w_1,\dots,w_{ab})$ equal $\alpha[\beta]$. Concretely, for $i\in\{1,\dots,a\}$ and $j\in\{1,\dots,b\}$, position $q_{i,j}:=(i-1)b+j$ of our selected sequence has selected value $w_{q_{i,j}}$ whose rank among all $ab$ selected values is $(\alpha_i-1)b+\beta_j$. Since all values are pairwise distinct, relative rank comparisons are equivalent to strict order comparisons:
+\begin{equation}\label{eq:subst-rank-compare}
+\begin{aligned}
+w_{q_{i,j}}<w_{q_{i',j'}} &\iff (\alpha_i-1)b+\beta_j<(\alpha_{i'}-1)b+\beta_{j'}\\
+                         &\iff (\alpha_i<\alpha_{i'})\ \text{or}\ (\alpha_i=\alpha_{i'}\text{ and }\beta_j<\beta_{j'}).
+\end{aligned}
+\end{equation}
+Because $\alpha$ is injective, $\alpha_i=\alpha_{i'}$ holds iff $i=i'$. Hence from \eqref{eq:subst-rank-compare} we read off two clean comparison rules:
+\begin{enumerate}
+  \item[\textbf{(C1)}] For $i\ne i'$, $w_{q_{i,j}}<w_{q_{i',j'}}\iff \alpha_i<\alpha_{i'}$ (independent of $j,j'$).
+  \item[\textbf{(C2)}] For fixed $i$ and $j<j'$, $\beta_j<\beta_{j'}\iff w_{q_{i,j}}<w_{q_{i,j'}}$.
+\end{enumerate}
+Now classify each of the $ab$ selected positions $p_r$ of $Z$ by whether $p_r\in S_X$ or $p_r\in S_Y$. Exactly one of two cases holds (negation of ``for every $i\in\{1,\dots,a\}$ there exists $j$ with $p_{q_{i,j}}\in S_X$''):
+
+\textbf{Case 1: Some block $i_0\in\{1,\dots,a\}$ has $p_{q_{i_0,j}}\in S_Y$ for all $j\in\{1,\dots,b\}$.}
+All $b$ positions $p_{q_{i_0,1}}<\dots<p_{q_{i_0,b}}$ lie in $S_Y$. Extracting them from $Z$ and identifying their positions inside $Y$: since $Z|_{S_Y}=Y$ (order-isomorphic via the strictly increasing rank map $\rho_Y$ assigning to each element of $S_Y$ its index in increasing order among $S_Y$), define $\tilde{p}_j:=\rho_Y(p_{q_{i_0,j}})$. Then $\tilde{p}_1<\dots<\tilde{p}_b$ are strictly increasing positions in $Y$ with $Y_{\tilde{p}_j}=Z_{p_{q_{i_0,j}}}=w_{q_{i_0,j}}$. By (C2), for $j,j'\in\{1,\dots,b\}$ we have $Y_{\tilde{p}_j}<Y_{\tilde{p}_{j'}}\iff \beta_j<\beta_{j'}$ (for general $j,j'$ not necessarily ordered, apply (C2) in the appropriate direction using $w_{q_{i_0,j}}=w_{q_{i_0,j'}}$ never happening since values pairwise distinct). Thus the $b$ selected values have relative $1$-based ranks exactly $\beta$, giving $\beta\preceq Y$---contradicting $Y$ avoiding $\beta$.
+
+\textbf{Case 2: Every block $i\in\{1,\dots,a\}$ has at least one selected position from $S_X$.}
+Choose for each $i\in\{1,\dots,a\}$ one index $j(i)\in\{1,\dots,b\}$ such that $p_{q_{i,j(i)}}\in S_X$. Set $\pi_i:=p_{q_{i,j(i)}}$. Because $q_{i,j(i)}=(i-1)b+j(i)$ increases strictly with $i$ (since $(i-1)b+j(i)\le ib<ib+j(i+1)$---more precisely $q_{i,j(i)}\le ib<q_{i+1,j(i+1)}$), and the positions $p_r$ are strictly increasing in $r$, we get $\pi_1<\dots<\pi_a$. All $\pi_i$ lie in $S_X$, so mapping through the strictly increasing rank map $\rho_X$ of $S_X$ gives strictly increasing positions $\tilde{\pi}_i:=\rho_X(\pi_i)$ in $X$ with $X_{\tilde{\pi}_i}=Z_{\pi_i}=w_{q_{i,j(i)}}$.
+
+We claim the $a$ values $y_i:=w_{q_{i,j(i)}}$ ($i=1,\dots,a$) are pairwise distinct and have relative $1$-based ranks $\alpha$. Pairwise distinctness is immediate since all $ab$ values $w_r$ are pairwise distinct. For any $i,i'\in\{1,\dots,a\}$ with $i\ne i'$, rule (C1) gives
+\[
+y_i<y_{i'}\iff w_{q_{i,j(i)}}<w_{q_{i',j(i')}}\iff \alpha_i<\alpha_{i'}.
+\]
+Hence $y_i<y_{i'}\iff \alpha_i<\alpha_{i'}$ for all $i,i'$: the relative rank of $y_i$ among $\{y_1,\dots,y_a\}$ is precisely the rank of $\alpha_i$ among $\{\alpha_1,\dots,\alpha_a\}$, which is $\alpha_i$ itself (since $\alpha_i\in\{1,\dots,a\}$ and $\alpha$ is a permutation). Therefore $(y_1,\dots,y_a)$ has relative rank tuple $(\alpha_1,\dots,\alpha_a)$, i.e. $\alpha\preceq X$---contradicting $X$ avoiding $\alpha$.
+
+Both cases are impossible, so $Z$ avoids $\alpha[\beta]$.
+\end{proof}
+
+\begin{theorem}[The complete word $W$ avoids a fixed permutation of length $72$; ASTRA \S107.5 Eq.~(191)]\label{thm:W-avoids}
+Let $W$ be the complete simulated access word of Lemma~\ref{thm:P-below-W} and Table~\ref{tab:sim-accesses} (with no access removed or renamed). Then $W$ avoids the fixed permutation
+\begin{equation}
+\boxed{\ \pi=(213[\,312645\,])[\,1234\,],\qquad |\pi|=3\cdot 6\cdot 4=72.\ }
+\label{eq:191}
+\end{equation}
+The same $\pi$ works uniformly for every non-shared expression, independently of $m$, $q$, initial tree shape, key values, and alphabet $\alpha$.
+\end{theorem}
+\begin{proof}
+We apply Lemma~\ref{lem:interleave-subst} twice to the tag partition $W$ shuffles $H$, $L$, and $G$.
+
+First, view $W$ restricted to positions tagged $H$ or $L$ as the order-preserving interleaving of $H$ (the $H$-tagged positions) and $L$ (the $L$-tagged positions). By Lemma~\ref{lem:H-213}, $H$ avoids $\alpha=213$; by Lemma~\ref{lem:L-312645}, $L$ avoids $\beta=312645$. Lemma~\ref{lem:interleave-subst} shows that $W|_{H\cup L}$ avoids $\alpha[\beta]=213[312645]$. Note $213[312645]$ is a permutation of $\{1,\dots,18\}$ of size $3\cdot 6=18$.
+
+Second, view $W$ itself as the order-preserving interleaving of $X':=W|_{H\cup L}$ (all positions tagged $H$ or $L$, in original order) and $Y':=G$ (all positions tagged $G$, in original order), since $H$, $L$, $G$ partition the positions of $W$. By the previous paragraph $X'$ avoids $\alpha'=213[312645]$, and by Lemma~\ref{lem:G-1234}, $Y'=G$ avoids $\beta'=1234$. Lemma~\ref{lem:interleave-subst} applied with $X=X'$, $Y=Y'$ shows that $W$ avoids
+\[
+\pi=\alpha'[\beta']=(213[312645])[1234],
+\]
+which by Definition~\ref{def:pattern-subst} has size $|\pi|=18\cdot 4=72$.
+
+We emphasize three fidelity points (ASTRA lines 4707--4713):
+\begin{enumerate}
+  \item No access of $W$ was deleted, filtered, or re-ranked to obtain this conclusion. $W$ itself avoids $\pi$. (Avoidance of subsequences was used only as a proof technique to pass from the tag subsequences back to $W$ via shuffles, which goes in the \emph{opposite} direction from deleting accesses to cheapen a splay bound; the word to which we apply the external splay theorem is the exact unsplit, unshortened word $W$.)
+  \item Each position of a pattern occurrence must choose a key value, and in Lean's \code{ContainsListPattern} \code{StrictMono key} forces all $72$ chosen entries to have pairwise distinct key values (Lemma~\ref{lem:lean-pattern-equiv}). Consequently key reuse in the simulation, repeated reads of the same stack frame, and repeated splaying of the same sentinel $b$ or $c$ require no key splitting and no assumption of distinct access keys in $W$.
+  \item The pattern $\pi$ and its size $s=72$ are absolute numerical constants, independent of the expression and of all sizes $m,q,n$. Via Lemma~\ref{lem:lean-pattern-equiv}, $W$ (as a list of physical keys over the linear order of physical keys) satisfies \code{AvoidsListPattern} $\pi_{\mathrm{Lean}}$ $W$ for the unique permutation $\pi_{\mathrm{Lean}}:\code{Equiv.Perm (Fin 72)}$ with $(\pi_{\mathrm{Lean}}\langle i,\_\rangle:\mathbb{N})=\pi_{i+1}-1$.
+\end{enumerate}
+\end{proof}
+

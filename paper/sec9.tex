@@ -1,0 +1,141 @@
+\section{Reproducibility and Verification Results}\label{sec:repro}
+
+We separate three kinds of evidence clearly: (A) tests and audits that \emph{we actually ran end-to-end on this machine} from standalone scripts included in this repository (verbatim logs in \nolinkurl{verification/VERIFIED_OUTPUTS.md}); (B) the mathematical proofs written in Sections~\ref{sec:problem}--\ref{sec:closing} and the imported LCT propositions delimited in Section~\ref{sec:lct-imports}; and (C) historical numerical checks reported inside ASTRA whose original scripts were executed in memory and are \emph{not} preserved on disk (listed separately in Section~\ref{sec:repro-unpreserved}, never presented as rerun by us).
+
+\subsection{Source and note integrity (SHA-256)}
+
+Algorithm sources in \nolinkurl{src/} have identical executable code and semantics to the authoritative research implementations; the only byte difference is that \nolinkurl{src/final_triplet.cpp} had one local compiler path inside a comment on line 1048 replaced by plain \code{g++} for privacy on the public copy (all line numbers unchanged). \nolinkurl{tests/run_correctness.py} asserts the SHA-256 hashes of the three published source files at startup (unless explicitly overridden with \code{--skip-hash}, which our runs never used). Similarly, the four research notes in \nolinkurl{notes/} preserve the exact line counts and line numbers of the research originals, with local filesystem paths redacted in-line for privacy: \nolinkurl{notes/PROJECT_NOTES_ASTRA.md} and \nolinkurl{notes/PROJECT_NOTES_toptree.md} contain no local filesystem paths and remain byte-identical to the originals; \nolinkurl{notes/PROJECT_NOTES.md} keeps its original lines 1--286 unchanged and carries the author-requested append-only Section 9 (attribution plus a public-copy redaction footnote); and \nolinkurl{notes/PROJECT_NOTES_TRASH.md} has 12 lines whose local absolute disk paths were replaced in-line by \code{<REDACTED\_LOCAL\_PATH>} (line count and all line numbers unchanged). Pre-redaction original hashes are recorded in \nolinkurl{notes/PROVENANCE_AND_CONTRIBUTIONS.md} \S4 for audit cross-checking; only our two guide files \nolinkurl{notes/README.md} and \nolinkurl{notes/PROVENANCE_AND_CONTRIBUTIONS.md} were newly written in \nolinkurl{notes/}.
+
+\begin{center}
+\scriptsize
+\begin{tabular}{@{}p{4.8cm}p{9.8cm}@{}}
+\toprule
+File & SHA-256 (64 hex digits) \\
+\midrule
+\nolinkurl{src/final_triplet.cpp} & \texttt{701d67f2c50d73bf24b089704e81f88c53807329ff85bc547171e668498df7f4} \\
+\nolinkurl{src/triplet_agg.py} & \texttt{1d217f250b3e4c10f416c8991bb4a164f61deaeb544de02c8cd30da66304430d} \\
+\nolinkurl{src/triplet_toptree.cpp} & \texttt{31886c14cd19ccb411c0c4b6d6efd1dace270d8fec66ea9547623cb6f1dd3fcb} \\
+\nolinkurl{notes/PROJECT_NOTES.md} & \texttt{df1d073381a66cd91cd8b27309ebcfc82f5ad0b45b0da5d37f3a8349ecdba964} \\
+\nolinkurl{notes/PROJECT_NOTES_ASTRA.md} & \texttt{95150107ad90a8d80ec2e7306add80762b82a3c4c2c0be6d0985f7dcbc2d6bb5} \\
+\nolinkurl{notes/PROJECT_NOTES_toptree.md} & \texttt{bc8eb29966b75c1853cf587156501b2ffa90b3bd5f9a3e760c340c361a740509} \\
+\nolinkurl{notes/PROJECT_NOTES_TRASH.md} & \texttt{e2d6317b0ee3ba2ce0ffd5f5f0d822857b2279d521e26b73d6778ddd59f86190} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Two practical build notes:
+\begin{itemize}
+  \item Build commands in \nolinkurl{tests/run_correctness.py} are \code{g++ -O2 -std=gnu++17} for \nolinkurl{src/final_triplet.cpp} and \nolinkurl{src/triplet_toptree.cpp}, with \code{-include cassert} added \emph{only} for \code{triplet\_toptree.cpp} because that file calls \code{assert()} without including \code{<cassert>} (test script line 327 comment). This flag changes no algorithm semantics; the source file itself remains byte-identical.
+  \item \nolinkurl{src/triplet_toptree.cpp} implements the independent \emph{static top tree} $O(n\log n)$ route \cite{AlstrupEtAl2005TopTrees} (whose own derivation is in \nolinkurl{notes/PROJECT_NOTES_toptree.md}, with static-top-tree background also in \cite{NyaanABC351G,NyaanABC460G,Sktn0089StaticTopTree}). It is used \textbf{only} as an independent cross-check oracle for numerical answers. Our complexity theorem (Theorem~\ref{thm:theta}) is about the \textbf{LCT algorithm v3} (\nolinkurl{src/final_triplet.cpp}); nothing in its proof depends on the top-tree implementation.
+\end{itemize}
+
+\subsection{Algorithm correctness tests (run by us)}
+
+Command run on this machine: \code{python tests/run\_correctness.py --large}. Environment: Python 3 (miniconda) and \code{g++} on Windows 10 x86-64. Verbatim summary output from \nolinkurl{verification/VERIFIED_OUTPUTS.md} \S7:
+
+\begin{enumerate}
+  \item \textbf{Source SHA-256}: all three source hashes matched the expected values above (\code{[OK]}).
+  \item \textbf{Exact $O(n^3)$ brute force}: \textbf{500/500} random and structured input pairs ($n=3..40$) matched exhaustive enumeration of all $\binom{n}{3}$ triplet topologies (\code{11.69s}). Brute force counts $C(T_1,T_2)$ directly from leaf-triplet LCA topology and compares with the program's reported common-triplet answer.
+  \item \textbf{Three-way cross-check}: \textbf{130/130} pairs (120 pairs with $n=50..600$ plus 10 structured pairs) matched across three independent implementations: LCT C++ (\code{final\_triplet.cpp}), LCT Python (\code{triplet\_agg.py}), and static top tree C++ (\code{triplet\_toptree.cpp}) (\code{18.80s}).
+  \item \textbf{Built-in invariant flags}: \code{--ref} \textbf{40/40} passed; \code{--check}/\code{--check2} \textbf{30/30} passed with \textbf{0} internal invariant failures (\code{1.91s}). These flags run internal cross-checks inside the LCT C++ binary.
+  \item \textbf{Large-scale exact cross-check (\code{--large})}: four large input pairs up to $n=262{,}144$ leaves matched \textbf{exactly} (exact integer equality of $C(T_1,T_2)$) between the LCT C++ implementation and the independent static top tree C++ implementation. Recorded output (wall times include reading multi-megabyte Newick inputs with string labels and process startup, and reflect this machine's disk/CPU only---they are \emph{not} the basis of our asymptotic theorem):
+
+\begin{center}
+\footnotesize
+\begin{tabular}{@{}rlrrrc@{}}
+\toprule
+$n$ & Pair type $T_1$/$T_2$ & \multicolumn{1}{c}{Answer $C(T_1,T_2)$} & LCT C++ (s) & TopTree C++ (s) & Match \\
+\midrule
+131072 & comb\_right / balanced & 125098070687773 & 1.234 & 1.497 & exact \\
+131072 & random / random & 125105571749768 & 2.162 & 1.224 & exact \\
+262144 & random / balanced & 1000782225809693 & 4.343 & 4.025 & exact \\
+262144 & balanced / balanced & 1000790157847865 & 5.460 & 3.771 & exact \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{enumerate}
+
+These tests establish strong evidence that the implemented code computes $C(T_1,T_2)$ correctly and runs fast on tested instances up to $n=262{,}144$. They are \textbf{not} a substitute for the worst-case complexity proof of Section~\ref{sec:closing}, which is a mathematical proof (with the explicitly imported LCT propositions and external Lean theorem delimited in Section 1 and Table~\ref{tab:epistemic}).
+
+\subsection{Finite proof-primitive checks (runnable script, run by us)}\label{sec:repro-primitives}
+
+Command: \code{python verification/check\_proof\_primitives.py} (Python standard library only, no Lean needed; random seed \code{20261228} set at line 607 of the script). It uses an independent mutable-pointer bottom-up splay class \code{SplaySim} and verifies finite identities and finite combinatorial statements that support the lemmas of Sections~\ref{sec:sim-sentinels} and \ref{sec:patterns}. Verbatim output captured on this machine (\code{VERIFIED\_OUTPUTS.md} \S6):
+
+\begin{center}
+\footnotesize
+\begin{tabular}{@{}p{1.5cm}p{12.2cm}@{}}
+\toprule
+Check & Verbatim reported result \\
+\midrule
+{[1]} & \code{[1] Eq. (167) exact pointer identity: 2224/2224 passed; max extra rotations from restoring b,c in sample = 6; odd-depth skip-b counterexample confirmed (0.39s).} \\[2pt]
+{[2]} & \code{[2] Prune identity and sentinel update (b,c)<-(v,b): 2036/2036 passed (0.32s).} \\[2pt]
+{[3]} & \code{[3] Two depth-1 repair sequences with arbitrary gap subtrees: 1000/1000 trials passed (0.25s).} \\[2pt]
+{[4]} & \code{[4] 6! stack-frame enumeration: |push Av(213)|=132, |rel read Av(312)|=132, |composite reads|=719, unique missing=[(3, 1, 2, 6, 4, 5)] (0.05s).} \\[2pt]
+{[5]} & \code{[5] Substitution lemma: 74088 exhaustive permutation interleavings (all Av(213) len4 x all Av(312) len5) and 7500 repeated-key sampled interleavings all avoid alpha[beta] (|alpha[beta]|=9); positive control detected=True (1.26s).} \\[2pt]
+{[6]} & \code{[6] G three non-increasing stream model: 5000/5000 random histories have LIS(G) <= 3 and all three stream monotonicity invariants (0.74s).} \\[2pt]
+Summary & \code{ALL PROOF-PRIMITIVE CHECKS PASSED (0 failures).} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+How each check maps to our proofs (and what a finite check can and cannot prove):
+\begin{enumerate}
+  \item {[1]} verifies Lemma~\ref{lem:167} (Eq.~\eqref{eq:167}, exact identity $c(b(\splay(T,x),B),C)$) on 2,224 random trials with arbitrary surrounding blocks $B,C$ and random $T,x$, and confirms the skip-$b$ counterexample of Remark~\ref{rem:skip-b}; maximum extra rotations restoring $b,c$ in the sample was $6$, matching our per-case rotation counts ($4,6,5$, max $6$). The infinite family of all trees is covered by the case proof in Lemma~\ref{lem:167}, not by sampling.
+  \item {[2]} verifies Lemma~\ref{lem:prune} (one $b$ splay plus role rename $(b,c)\leftarrow(v,b)$) on 2,036 random trials, corresponding to \S97's pruning simulation.
+  \item {[3]} verifies Lemma~\ref{lem:repairs} (Repair A access sequence $p,x,c$ and Repair B sequence $z,p,b,c$) on 1,000 random trials with \emph{arbitrary random gap subtrees} in place of the named gaps, checking intermediate preorders and preservation of all BST keys and parent pointers. The named-gap preorders in Section~\ref{sec:sim-sentinels} are proved explicitly there for all gap subtrees via Corollary~\ref{cor:gaps}.
+  \item {[4]} is the exact \code{6!} enumeration code of ASTRA lines 4773--4788 (explained in ASTRA lines 4770--4772). Let $P$ be all $6! = 720$ permutations of $\{1,\dots,6\}$. The script sets \code{push} to the permutations $a\in P$ avoiding $(2,1,3)$ (\code{len(push)=132}, the Catalan number $C_6$): $a$ records the key values in chronological push order of six designated frames. It sets \code{read} to permutations $b\in P$ avoiding $(3,1,2)$ (\code{len(read)=132}): an entry $b_j\in\{1,\dots,6\}$ is the \emph{push-order position} of the frame read at the $j$-th designated read, and relative read order avoiding $312$ reflects that three frames whose push-order positions have relative order $(3,1,2)$ (i.e. read positions of the 3rd-pushed, then 1st-pushed, then 2nd-pushed frame among the three) cannot all be read in that order by stack discipline---the exact phenomenon proved in Step 1 of Lemma~\ref{lem:stack-312645}. The script forms all composite value sequences $(a[b_1-1],a[b_2-1],\dots,a[b_6-1])$ (code \code{tuple(a[i - 1] for i in b)}), checks that exactly $719$ of the $720$ permutations in $P$ occur as composites, and asserts that the \textbf{unique} missing permutation is $(3,1,2,6,4,5)=312645$. This exhaustively verifies the core six-frame relative-order obstruction; Lemma~\ref{lem:stack-312645} proves the full statement for arbitrary additional frames, arbitrary stack traffic in between, and repeated reads of the same frame.
+  \item {[5]} tests Lemma~\ref{lem:interleave-subst} (interleaving substitution) on concrete small patterns $\alpha=(2,1,3)$ ($=213$) and $\beta=(3,1,2)$ ($=312$) with $\mathrm{pat}=\alpha[\beta]=213[312]$ of size $|\alpha[\beta]|=3\cdot 3=9$:
+  \begin{itemize}
+    \item \emph{Exhaustive permutation interleavings ($74{,}088$):} let $A$ be all permutations of $\{1,2,3,4\}$ avoiding $\alpha$ ($|A|=C_4=14$) and $B$ all permutations of $\{1,2,3,4,5\}$ avoiding $\beta$ ($|B|=C_5=42$). For every $a\in A$, $b\in B$, and every order-preserving interleaving $w$ of $a$ and $b$ (there are $\binom{4+5}{4}=\binom{9}{4}=126$ interleavings per pair), the script checks \code{not contains\_pattern(w, pat)}; total $14\cdot 42\cdot 126 = 74{,}088$ interleavings checked. Because $w$ is a permutation of $9$ distinct values and $|\mathrm{pat}|=9$, avoiding $\mathrm{pat}$ is equivalent to $w$'s relative rank tuple differing from $\mathrm{pat}$---here checked directly by backtracking rank comparison in \code{contains\_pattern}.
+    \item \emph{Repeated-key sampled interleavings ($7{,}500$):} for $300$ random pairs $(w_1,w_2)$ of words over alphabets $\{1,2,3\}$ and $\{1,2,3,4\}$ respectively (lengths random in $4..7$, rejection-sampled to avoid $\alpha$ and $\beta$ so values may repeat), it samples up to $25$ shuffled interleavings per pair ($300\times 25 = 7{,}500$) and checks none contains $\mathrm{pat}$. This exercises repeated keys in the base words; Lemma~\ref{lem:interleave-subst} itself is even proved for all words over a linear order and patterns via distinct-valued witnesses (so repeated-key base words are automatically covered by our proof).
+    \item \emph{Deterministic positive control:} \code{control = list(pat)} checks that \code{contains\_pattern} returns \code{True} on inputs \code{control} and \code{pat}, and \code{rank\_perm(control)} equals \code{pat}---so the pattern tester is confirmed to detect $\mathrm{pat}$ on a word that literally realizes it (ruling out a vacuous detector that always returns \code{False}).
+  \end{itemize}
+  Lemma~\ref{lem:interleave-subst} proves the substitution principle for all $\alpha,\beta$ and all interleavings analytically; check {[5]} is finite corroboration, not an enumeration of the size-$72$ pattern $\pi$.
+  \item {[6]} checks on $5{,}000$ random simulated histories the three stream monotonicity invariants of Lemma~\ref{lem:G-1234} and that $\LIS(G)\le 3$. The proof for all histories is given analytically in Lemma~\ref{lem:G-1234}.
+\end{enumerate}
+
+We also cross-checked the explicit intermediate trees of Eq.~\eqref{eq:167} and both repair macros (with concrete named gap markers $G_1,\dots,G_6$ and preorders `54321', `14235', `31245', `54312' and `54123', `32145', `12345', `41325', `54132' listed in Section~\ref{sec:sim-sentinels}) during manuscript preparation using independent pointer simulations; the formulas printed in Lemmas~\ref{lem:167} and \ref{lem:repairs} are the checked ones.
+
+\subsection{Lean re-verification reproduction commands and resource notes}
+
+All verbatim outputs of the Lean build, axiom audit, statement checks, closure audit, and differential test are in \nolinkurl{verification/VERIFIED_OUTPUTS.md}; summary tables and trust interpretation are in Section~\ref{sec:lean-audit} above. To rerun the Lean checks on an existing \code{cslib-frontier} checkout at commit \code{f0eaf35e\allowbreak b76b91b5\allowbreak 4f5f62da\allowbreak 8358e3f423a724d5} with its 10 pinned dependencies and mathlib \code{.olean} files present, execute from the repository root (Git Bash or another Bash shell on Windows/Linux):
+
+\begin{center}\small
+\begin{minipage}{0.95\textwidth}
+\code{export LEAN\_BIN\_DIR=/path/to/lean-4.37.0-windows/bin} (or put \code{lean}/\code{lake} on \code{PATH})\\
+\code{CSLF\_ROOT=/path/to/cslib-frontier LEAN\_BIN\_DIR="\$LEAN\_BIN\_DIR" bash verification/run\_lean\_verification.sh}
+\end{minipage}
+\end{center}
+
+The driver \nolinkurl{verification/run_lean_verification.sh}:
+\begin{enumerate}
+  \item runs \code{lake --no-cache -K enableArtifactCache=false build +CslibFrontier.\allowbreak DataStructure.\allowbreak SplayTree.\allowbreak PatternLinear:olean} (with \code{LEAN\_NUM\_THREADS=4} default and \nolinkurl{GIT_CONFIG_GLOBAL=/dev/null} default for subprocess git calls---it never modifies git config files);
+  \item runs \code{lake ... env lean verification/VerifyAxioms.lean} (kernel \code{\#print axioms}, \code{example ... exact} type checks, \code{\#eval} sanity checks, and writes \code{splay\_cases.txt}, which the script moves to \nolinkurl{verification/splay_cases.txt});
+  \item runs \code{python verification/check\_splay\_diff.py verification/splay\_cases.txt};
+  \item runs \code{python verification/audit\_lean\_closure.py --root "\$CSLF\_ROOT"} (pass \code{CHECK\_GITHUB=1} in the environment to enable the GitHub blob-SHA-1 network check against commit \code{f0eaf35e\ldots}).
+\end{enumerate}
+
+Step-by-step from-scratch instructions (installing official \nolinkurl{leanprover/lean4:v4.37.0}, fetching \code{f0eaf35e\ldots} and all 10 exact manifest revisions into \nolinkurl{.lake/packages/<name>}, fetching official \code{cache.mathlib.org} \code{.olean} cache for the pinned mathlib commit \code{b19a33db\allowbreak 3379b26e\allowbreak 9dd8e640\allowbreak ee93c4f0548fca0a}, and building \code{PatternLinear} locally) are written out in full in \nolinkurl{verification/README.md} \S3. Two resource notes for reproducibility:
+\begin{itemize}
+  \item Upstream \code{cslib-frontier} Reservoir/artifact caches for this frontier commit were unavailable (HTTP 404/403) on our run, so all 54 \code{CslibFrontier} and 5 \code{Cslib} source modules were compiled locally. Building 4,349 Lake jobs (mostly from cached mathlib \code{.olean}s plus compiling the 59 frontier/\code{cslib} modules and checking imports) completed successfully on this machine (\code{Build completed successfully (4349 jobs)}).
+  \item We intentionally do \textbf{not} commit the Lean toolchain (multi-gigabyte), mathlib \code{.olean} caches, or \code{.lake} build directories into the Git repository (disk space and repository size). Only the small verification scripts, documentation, and verbatim logs are committed. Generated \nolinkurl{verification/splay_cases.txt} is ignored by \code{.gitignore}.
+\end{itemize}
+
+\subsection{Historical ASTRA numerical checks whose scripts are NOT preserved on disk}\label{sec:repro-unpreserved}
+
+For completeness and provenance transparency, ASTRA reports three large in-memory simulation experiments in Sections 96.6, 97.2, and 108.4. As documented in \nolinkurl{notes/README.md} (lines 90--105), \textbf{those original scripts were run in memory and are not preserved as standalone files on disk}, so this repository does \emph{not} include them and does \emph{not} claim to have rerun them. For reference, we record here what ASTRA reports (ASTRA line numbers cited so a reader can inspect the original text in \nolinkurl{notes/PROJECT_NOTES_ASTRA.md}):
+
+\begin{center}
+\footnotesize
+\begin{tabular}{@{}p{2.5cm}p{11.2cm}@{}}
+\toprule
+ASTRA location & Reported in-memory result (historical record only; scripts not in repo) \\
+\midrule
+\S96.6, lines 4171--4179 & Seed \code{357499}, LCG $s\leftarrow(1664525s+1013904223)\bmod 2^{32}$. 3,500 random expressions with 88 non-empty operations each; reported direct local evaluation vs independent full-tree simulation: final shapes, key sets, key-order prefixes after every prune, Eq.~(165), and Eq.~(166) all matched. Totals reported: joins 153,985; existing vs slot targets 45,267 / 108,748; local vs full-splay rotations 87,634 / 241,649 (difference 154,015); upper-material cuts 64,228; left-tree repairs 16,091; right-tree sweeps 17,015; non-first physical targets 17,266. \\
+\S97.2, lines 4219--4221 & Reported step-by-step cross-check on the same 3,500 expressions of \S96.6, executing only real bottom-up splays on the augmented initial tree and comparing after every simulated instruction the current $c$, $b$, working tree, and the explicit \S96 tree (pointer-for-pointer equal): reported $2{,}041{,}463$ ordinary accesses and $4{,}425{,}826$ rotations. Original script not on disk. \\
+\S108.4, lines 4757--4790 & Reported independent in-memory Python check (trees as immutable triples, physical keys ranked by initial inorder position, executing Table 107.1 with a separate bottom-up splay and checking sentinels after each instruction, final trees pointer-by-pointer against direct expression output, $H$ for no inversion followed by larger key, $L$ against stack top, $G$ longest strictly increasing subsequence). Seed \code{107312645}: 3,600 random expressions (1--99 non-initial operations each, 0--5 initial keys per tree). Reported totals: JOIN 89,501 and CUT 89,594; existing vs preloaded slot targets 36,187 / 53,407; left/right subtree repairs 16,942 / 36,521; lengths $|H|,|L|,|G|$ sums $=232{,}558,\ 179{,}555,\ 883{,}665$; full word length $|W|$ sum $=1{,}295{,}778$ (consistent: $232{,}558+179{,}555+883{,}665=1{,}295{,}778$); local vs full simulated rotations $162{,}205$ vs $2{,}883{,}217$; shape, label, or pattern check failures $0$. The \code{6!} snippet of ASTRA lines 4773--4788 \emph{is} included verbatim in our runnable \code{check\_proof\_primitives.py} (check {[4]} above, which we ran and whose output we report). \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Our proof of Theorem~\ref{thm:theta} does \textbf{not} rely on any of these empirical simulation counts. They are recorded only so that readers comparing against the ASTRA log know precisely which numbers come from preserved, rerunnable scripts in this repository and which come solely from the historical research log.

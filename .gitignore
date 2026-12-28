@@ -1,0 +1,26 @@
+# LaTeX intermediates (canonical tracked PDF is /paper.pdf at repository root)
+paper/*.aux
+paper/*.log
+paper/*.out
+paper/*.toc
+paper/*.bbl
+paper/*.blg
+paper/*.synctex.gz
+paper/*.fdb_latexmk
+paper/*.fls
+paper/main.pdf
+
+# Compiled binaries and Python caches
+*.exe
+*.o
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Generated Lean differential-test cases (recreated by VerifyAxioms.lean)
+splay_cases.txt
+verification/splay_cases.txt
+
+# OS files
+.DS_Store
+Thumbs.db

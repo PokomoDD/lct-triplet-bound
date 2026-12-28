@@ -1,0 +1,352 @@
+\section{Two Sentinels Simulate Everything by Standard Splay (ASTRA \S97)}\label{sec:sim-sentinels}
+
+We now eliminate all manual rotations and physical detachments from Section~\ref{sec:sim-single}. Every operation below is a sequence of ordinary bottom-up splays on \textbf{one fixed BST} whose physical key set never changes during the entire simulation: no insertions, no deletions, no external rotations. All comparisons of keys refer to \emph{physical key values} fixed at the initial tree (ASTRA \S107 line 4645: ``key order always uses the order of physical keys in the final initial tree'' (translated)); sentinel names $(b,c)$ are \emph{roles} assigned to current physical holders and are re-assigned by role renaming without changing any key's value.
+
+\subsection{Setup and sentinel invariant}
+
+Place two fresh upper sentinel keys, initially named $b_0 < c_0$, larger than every key of the \S96 initial tree, above it. The initial full tree is
+\[
+T_{\mathrm{init}} \;=\; c_0\bigl(b_0(T_{\mathrm{base}}, B_{\mathrm{out}}),\, C_{\mathrm{out}}\bigr),
+\]
+where $T_{\mathrm{base}}$ is the \S96 initial full tree $p_0(P_0, I_0)$ and $B_{\mathrm{out}}, C_{\mathrm{out}}$ are initial outer gap trees (possibly empty, with keys in their inorder intervals). Initially and after every completed simulation instruction we maintain the \textbf{sentinel invariant}:
+\begin{equation}\label{eq:sent-inv}
+c\ \text{is the full root},\qquad b=c.\mathrm{left},\qquad \text{working tree}=b.\mathrm{left}.
+\end{equation}
+Under this invariant we write the full tree as $c\bigl(b(T_{\mathrm{work}}, B), C\bigr)$, where $T_{\mathrm{work}} = b.\mathrm{left}$ is the working tree, $B = b.\mathrm{right}$ holds material to the right of the working tree and below $b$, and $C = c.\mathrm{right}$ holds material above $b$. In \S97, the working tree $b.\mathrm{left}$ corresponds to the \S96 interface tree $p(P, \text{local tree})$ (so the \S96 external root $p$ is the root of $b.\mathrm{left}$ at the start/end of each subexpression's interface).
+
+We first record a general corollary of the Substitution Lemma (\ref{lem:subst}) that justifies computing on special keys while carrying arbitrary gap subtrees unchanged.
+
+\begin{corollary}[Inorder gap-subtree invariance]\label{cor:gaps}
+Let $S_1,\dots,S_k$ be disjoint open key intervals (inorder gaps) between consecutive keys of a finite set $\Sigma$ of special keys (also allowing outer gaps below $\min\Sigma$ and above $\max\Sigma$). Let $T$ be an ordered BST whose key set is $\Sigma \cup \bigcup_j K_j$ with $K_j$ contained in $S_j$, such that each $K_j$ forms a single subtree attached at a null child slot of the skeleton tree on $\Sigma$ whose inorder position is the gap $S_j$. Perform a sequence of standard bottom-up splays at targets in $\Sigma$ (all present in the tree). Then:
+\begin{enumerate}
+  \item After every prefix of the sequence, the tree obtained by deleting all nodes in $\bigcup_j K_j$ (and splicing their left subtrees in place as in pruning---here simply removing the whole attached subtree $K_j$ at its slot, which restores a null child slot) is pointer-identical to executing the same splay sequence on the skeleton BST on $\Sigma$ alone.
+  \item Each $K_j$ remains intact as a whole subtree attached by one child pointer at a null slot of the current skeleton, occupying the same open key interval $S_j$ (so its position relative to adjacent special keys in inorder is unchanged). Thus the full tree at every step is obtained by inserting each intact $K_j$ back into its corresponding gap slot of the current skeleton tree on $\Sigma$.
+\end{enumerate}
+\end{corollary}
+\begin{proof}
+Apply the proof of Lemma~\ref{lem:subst} simultaneously to the finite collection of disjoint subtrees $K_1,\dots,K_k$. In that proof, the only properties of $S$ used were: (i) no splay target belongs to $S$ or has a key equal to any key of $S$ (true since every target lies in $\Sigma$ and intervals $S_j$ contain no keys of $\Sigma$), (ii) $S$ is a single subtree hanging at one child pointer of an original (non-$S$) node, and (iii) all keys of $S$ lie strictly inside one fixed open interval bounded by two keys not in $S$ (here bounded by consecutive special keys of $\Sigma$). All three properties hold for each $K_j$ simultaneously because rotations never mix nodes from different intervals $S_j$ with keys outside those intervals and never split any $K_j$ (no search path visits any node of $\bigcup_j K_j$). Therefore the projection deleting all $K_j$ commutes step-by-step with every splay, and each $K_j$ returns to a slot occupying exactly its original open interval $S_j$ between the same pair of adjacent special keys.
+\end{proof}
+
+Corollary~\ref{cor:gaps} is why we can verify pointer-level identities on a few special keys numbered $1,2,\dots,s$ by value rank and conclude that \emph{all unlisted gap subtrees remain intact and return to their exact original inorder slots}. Every primitive below was also tested with explicit non-empty random gap subtrees in \nolinkurl{verification/check_proof_primitives.py} (Section~\ref{sec:repro-primitives}).
+
+\subsection{The three-splay identity (Eq.~(167))}
+
+\begin{lemma}[Identity (167); ASTRA \S97 line 4187]\label{lem:167}
+Let $T$ be a BST and $b < c$ be two physical keys larger than every key of $T$. Start with the ordered full tree
+\[
+F_0 \;=\; c\bigl(b(T, B), C\bigr)
+\]
+(where $B$ and $C$ are arbitrary BSTs of keys in their respective inorder intervals, possibly empty). Let $x \in T$. Perform three standard bottom-up splays \emph{on the full tree} at the physical keys, in the exact order
+\[
+\text{access } x, \qquad \text{then access } b, \qquad \text{then access } c.
+\]
+The final full tree is pointer-identical to
+\begin{equation}\label{eq:167}
+c\bigl(b(\splay(T,x), B), C\bigr).
+\end{equation}
+Moreover, the number of rotations of the first splay at $x$ is exactly $\mathrm{depth}_{T}(x)+2$, and the subsequent splays at $b$ and $c$ each take $O(1)$ rotations, so the macro $(x,b,c)$ performs at most $6$ rotations beyond $\mathrm{depth}_T(x)$ (a universal additive constant, computed explicitly below).
+\end{lemma}
+\begin{proof}
+Let $d_T = \mathrm{depth}_T(x)$ be the initial depth of $x$ in $T = b.\mathrm{left}$. Since $b=c.\mathrm{left}$, the initial depth of $x$ in the full tree $c(b(T,B),C)$ is $d_T + 2$. By Fact 1 (rotation count equals depth), the first splay at $x$ performs exactly $d_T + 2$ rotations. Bottom-up splay pairs ancestor edges from the bottom: as long as at least two unpaired local edges inside $T$ remain, both rotated nodes and their new parent are strictly inside $T$, so the local tree inside $T$ evolves \emph{identically} to the local splay $\splay(T,x)$ (with off-path subtrees moving as unopened blocks). By induction on the number of complete local pairs $\lfloor d_T/2\rfloor$, after those pairs finish, the current subtree $b.\mathrm{left}$ has one of three shapes according as $d_T$ is even or odd; we treat each with exact pointer equations.
+
+\paragraph{Case 1: $d_T$ even (all local edges paired).}
+After complete local pairs, $x$ is already root of the current $b.\mathrm{left}$, which equals $W = x(L_x,R_x)$; since no local rotations remain in the local splay, $W = \splay(T,x)$. The full tree before the remaining boundary rotations is $F = c\bigl(b(x(L_x,R_x),B),C\bigr)$. The remaining path above $x$ is $c\to b\to x$ (left-left). Executing the three splays on the full tree gives:
+\begin{align*}
+c\bigl(b(x(L_x,R_x),B),C\bigr)
+&\xrightarrow{\text{splay }x}\;
+  x\Bigl(L_x,\, b\bigl(R_x, c(B,C)\bigr)\Bigr) \\
+&\xrightarrow{\text{splay }b}\;
+  b\Bigl(x(L_x,R_x),\, c(B,C)\Bigr) \\
+&\xrightarrow{\text{splay }c}\;
+  c\Bigl(b\bigl(\underbrace{x(L_x,R_x)}_{\splay(T,x)},\, B\bigr),\, C\Bigr).
+\end{align*}
+Verification: (i) splaying $x$ from depth $2$ does left-left zig-zig (right rotate at $c$, then right rotate at $b$), giving $x(L_x, b(R_x, c(B,C)))$ in $2$ rotations; (ii) $b$ is now right child of root $x$ (depth $1$), so splaying $b$ is one left rotation at $x$ giving $b(x(L_x,R_x), c(B,C))$ in $1$ rotation; (iii) $c$ is now right child of root $b$ (depth $1$), so splaying $c$ is one left rotation at $b$ giving the last line in $1$ rotation. Total macro rotations $= d_T + 2 + 1 + 1 = d_T + 4$, i.e.\ \textbf{$4$ extra rotations} beyond the local count $\mathrm{depth}_T(x) = d_T$.
+
+\paragraph{Case 2: $d_T$ odd, $x$ left child of remaining local root $r$.}
+After complete local pairs, $b.\mathrm{left}$ has root $r$ with left child $x$; write $x(L_x,M_1)$ for $x$'s subtree and $M_2$ for $r.\mathrm{right}$. All other material is in $B=b.\mathrm{right}$ and $C=c.\mathrm{right}$. The full tree is $c\bigl(b(r(x(L_x,M_1),M_2),B),C\bigr)$. Note keys satisfy $x < r < b < c$, and $x$ has initial depth $d_T+2$ in the full tree.
+
+First splay at $x$ (path from $x$ up is $x\to r\to b\to c$, all left links): one left-left zig-zig on $(b,r,x)$ plus one terminal right rotation (zig) at root $c$:
+\begin{align*}
+&c\bigl(b(r(x(L_x,M_1),M_2),B),C\bigr) \\
+&\quad\xrightarrow{\text{right rot at }b}\;
+  c\bigl(r(x(L_x,M_1),b(M_2,B)),C\bigr) \\
+&\quad\xrightarrow{\text{right rot at }r}\;
+  c\bigl(x(L_x, r(M_1,b(M_2,B))), C\bigr) \\
+&\quad\xrightarrow{\text{right rot at }c}\;
+  F_1 := x\Bigl(L_x,\; c\bigl(r(M_1, b(M_2,B)),\, C\bigr)\Bigr).
+\end{align*}
+(Total $3$ rotations on this boundary remainder; combined with complete local pairs, $x$ splay has $d_T+2$ rotations.) Next splay $b$ in $F_1$: in $F_1$, $b$ is right child of $r$, and $r$ is left child of $c$, and $c$ is right child of root $x$, so $b$ has depth $3$ with path $x\to c\to r\to b$ (right-left-right). It takes one zig-zag on $(c,r,b)$ followed by one zig at $x$:
+\begin{align*}
+F_1 = x\Bigl(L_x, c\bigl(r(M_1,b(M_2,B)),C\bigr)\Bigr)
+&\xrightarrow{\text{right rot at }r}\;
+  x\Bigl(L_x,\, c\bigl(b(r(M_1,M_2),B),C\bigr)\Bigr) \\
+&\xrightarrow{\text{left rot at }c}\;
+  x\Bigl(L_x,\, b\bigl(r(M_1,M_2), c(B,C)\bigr)\Bigr) \\
+&\xrightarrow{\text{left rot at }x}\;
+  b\Bigl(x\bigl(L_x, r(M_1,M_2)\bigr),\, c(B,C)\Bigr) =: F_2.
+\end{align*}
+Check the first two arrows: right-rotating $r$ lifts $b$ inside $r(M_1,b(M_2,B))$ to $b(r(M_1,M_2), B)$; then left-rotating $c$ on $c(b(\cdot), C)$ lifts $b$ giving $b(r(M_1,M_2), c(B,C))$. Then $b$ is right child of $x$, so left rotation at $x$ gives $F_2$. Total $3$ rotations for the $b$ splay. Finally $c$ is right child of root $b$ in $F_2$ (depth $1$): one left rotation at $b$ (lifting its right child $c$) gives
+\[
+F_2 \xrightarrow{\text{left rot at }b} c\Bigl(b\bigl(x(L_x, r(M_1,M_2)),\, B\bigr),\, C\Bigr).
+\]
+This is exact \eqref{eq:167}, because local $\splay(T,x)$ on $T=r(x(L_x,M_1),M_2)$ is the single right rotation at $r$ yielding $x(L_x, r(M_1,M_2))$. The $c$ splay took $1$ rotation, so total macro rotations were $(d_T+2)+3+1 = d_T + 6$: \textbf{$6$ extra rotations} beyond $\mathrm{depth}_T(x)=d_T$. (The special-key preorders of the three intermediate trees, with ranks $1=x,2=r,3=b,4=c$, are `1423`, `3124`, `4312`, matching ASTRA line 4195.)
+
+\paragraph{Case 3: $d_T$ odd, $x$ right child of remaining local root $r$.}
+Write $b.\mathrm{left} = r(M_0, x(M_1,M_2))$ after complete local pairs; initial full tree $F_0 = c\bigl(b(r(M_0,x(M_1,M_2)),B),C\bigr)$ with $r<x<b<c$. Splaying $x$ on path $c\to b\to r\to x$ ($b$ left child of $c$, $r$ left child of $b$, $x$ right child of $r$) does one left-right zig-zag relative to $(b,r)$ (left rotate at parent $r$, then right rotate at grandparent $b$) and one terminal zig at $c$:
+\begin{align*}
+c\bigl(b(r(M_0,x(M_1,M_2)),B),C\bigr)
+&\xrightarrow{\text{left rot at }r}\;
+  c\bigl(b(x(r(M_0,M_1),M_2),B),C\bigr) \\
+&\xrightarrow{\text{right rot at }b}\;
+  c\bigl(x(r(M_0,M_1), b(M_2,B)), C\bigr) \\
+&\xrightarrow{\text{right rot at }c}\;
+  G_1 := x\Bigl(r(M_0,M_1),\, c\bigl(b(M_2,B),C\bigr)\Bigr).
+\end{align*}
+In $G_1$, $b$ is left child of $c$ and $c$ is right child of root $x$ (so $b$ has depth $2$, path $x\to c\to b$). Splaying $b$ is one zig-zag (right rotate at parent $c$, then left rotate at root $x$):
+\begin{align*}
+x\Bigl(r(M_0,M_1), c\bigl(b(M_2,B),C\bigr)\Bigr)
+&\xrightarrow{\text{right rot at }c}\;
+  x\Bigl(r(M_0,M_1),\, b\bigl(M_2, c(B,C)\bigr)\Bigr) \\
+&\xrightarrow{\text{left rot at }x}\;
+  b\Bigl(x\bigl(r(M_0,M_1),M_2\bigr),\, c(B,C)\Bigr) =: G_2.
+\end{align*}
+Finally $c$ is right child of root $b$ (depth $1$); splaying $c$ is one left rotation at $b$:
+\[
+G_2 \xrightarrow{\text{left rot at }b} c\Bigl(b\bigl(x(r(M_0,M_1),M_2),\, B\bigr),\, C\Bigr).
+\]
+Local $\splay(T,x)$ on $T = r(M_0, x(M_1,M_2))$ is one left rotation at $r$ giving $x(r(M_0,M_1),M_2)$, so this is exact \eqref{eq:167}. Rotation counts: $x$ splay $d_T+2$ rotations, $b$ splay $2$ rotations, $c$ splay $1$ rotation -> total $d_T+5$, i.e.\ \textbf{$5$ extra rotations} beyond $\mathrm{depth}_T(x)$. (Special preorders with ranks $1=r,2=x,3=b,4=c$ are `2143`, `3214`, `4321`, matching ASTRA line 4196.)
+
+In all cases the extra rotations over local $\splay(T,x)$ are at most $6$ (a universal constant; the exact macro total is $d_T+4$, $d_T+6$, or $d_T+5$ plus rotations inside complete local pairs which equal the local complete-pair rotations). All three intermediate preorders match ASTRA's table at lines 4193--4197.
+\end{proof}
+
+\begin{remark}[Why order $x,b,c$ is necessary and skipping $b$ fails; ASTRA \S97.2 line 4221]\label{rem:skip-b}
+Take the physical key chain $x=10 < r=20 < b=30 < c=40$ with initial full tree $40\bigl(30(20(10,\varnothing),\varnothing),\varnothing\bigr)$ (special preorder `4321`, using all gaps empty). Applying the Case 2 formula with $L_x=M_1=M_2=B=C=\varnothing$, after splaying $x=10$ the full tree is
+\[
+10\Bigl(\varnothing,\; 40\bigl(20(\varnothing,\,30(\varnothing,\varnothing)),\,\varnothing\bigr)\Bigr),
+\]
+whose special-key preorder is `1423` (keys $10,40,20,30$). Now splay $c=40$ **skipping $b=30$**: key $40$ is the right child of root $10$, so splaying $40$ performs one left rotation at $10$ (lifting $40$ and splicing $40$'s old left subtree $20(30)$ into $10$'s right slot), giving
+\[
+40\Bigl(10\bigl(\varnothing,\,20(\varnothing,30)\bigr),\,\varnothing\Bigr),
+\]
+whose special-key preorder is `4123` (keys $40,10,20,30$). By contrast, identity \eqref{eq:167} requires `4312`, namely $40\bigl(30(10,20),\varnothing\bigr)$ (equivalently $40(30(10(\varnothing,20),\varnothing),\varnothing)$). Both have inorder key sequence $10,20,30,40$, but in `4123` key $30$ ($b$) sits at depth $3$ on the right of $10$, whereas `4312` places $b=30$ as left child of root $40$ directly above $x=10$. They are different pointer trees (also confirmed by our script). Splaying $b$ between $x$ and $c$ avoids this and produces exact `4312`.
+\end{remark}
+
+\subsection{Pruning by one sentinel splay, and eliminating depth-one repairs}
+
+\begin{lemma}[Prune by one $b$ splay and sentinel rename; ASTRA \S97.1 item 2 line 4205]\label{lem:prune}
+Assume sentinel invariant \eqref{eq:sent-inv} holds and the working tree has root $v$, so the full tree is
+\[
+c\bigl(b(v(T,R), B), C\bigr)
+\]
+($T$ is the left subtree to keep, $R$ the right subtree to discard from the working tree). Perform \textbf{one standard bottom-up splay at the physical key of inner sentinel $b$}, then rename sentinel roles by
+\[
+(b_{\mathrm{new}},\, c_{\mathrm{new}}) \;\longleftarrow\; (v,\; b_{\mathrm{old}}).
+\]
+Then:
+\begin{enumerate}
+  \item This single splay costs exactly \textbf{1 rotation} and produces full tree $b_{\mathrm{old}}\bigl(v(T,R),\, c(B,C)\bigr)$ (using here $B,C$ for old $b.\mathrm{right}, c.\mathrm{right}$).
+  \item After role renaming, sentinel invariant \eqref{eq:sent-inv} holds: $c_{\mathrm{new}} = b_{\mathrm{old}}$ is full root, $b_{\mathrm{new}} = v = c_{\mathrm{new}}.\mathrm{left}$, and the new working tree is $b_{\mathrm{new}}.\mathrm{left} = T$. The full tree in new sentinel roles is exactly
+  \[
+  c_{\mathrm{new}}\Bigl(b_{\mathrm{new}}(T,\, R),\; \mathrm{old}\,c(B,C)\Bigr).
+  \]
+  Both $R$ and the node $v$ lie outside the new working tree $T$.
+\end{enumerate}
+\end{lemma}
+\begin{proof}
+Since $b=c.\mathrm{left}$ and $c$ is root, $b$ has depth $1$; splaying $b$ is one right rotation at root $c$. On $c(b(v(T,R),B),C)$ this yields $b(v(T,R), c(B,C))$. Renaming $c_{\mathrm{new}}=b$, $b_{\mathrm{new}}=v$ gives $c_{\mathrm{new}}$ at root with $c_{\mathrm{new}}.\mathrm{left} = v = b_{\mathrm{new}}$, and $b_{\mathrm{new}}.\mathrm{left} = v.\mathrm{left} = T$; $c_{\mathrm{new}}.\mathrm{right} = \mathrm{old}\,c(B,C)$ and $b_{\mathrm{new}}.\mathrm{right} = R$. All statements follow by expanding the notation.
+\end{proof}
+
+\begin{lemma}[Outside/discarded material stays outside and untouched]\label{lem:discard-right}
+In the fixed-tree simulation built from Lemma~\ref{lem:167}, Lemma~\ref{lem:prune}, the pre-prune child rotation below, and the two repair macros in Lemma~\ref{lem:repairs} below, at every instruction boundary:
+\begin{enumerate}
+  \item $b.\mathrm{left}$ is the exact current working tree, and all previously discarded physical keys lie outside $b.\mathrm{left}$ (in $b.\mathrm{right}$ or $c.\mathrm{right}$) and never re-enter $b.\mathrm{left}$.
+  \item Every simulated instruction moves $b.\mathrm{right}$ and $c.\mathrm{right}$ at most as \emph{unopened subtree blocks} and restores them to positions outside the new working tree; no internal node of $b.\mathrm{right}$ or $c.\mathrm{right}$ is ever rotated into $b.\mathrm{left}$.
+\end{enumerate}
+\end{lemma}
+\begin{proof}
+Induction over instructions using the explicit final equations of each primitive:
+\begin{itemize}
+  \item Eq.~(167) on $c(b(T_{\mathrm{work}},B),C)$ produces $c(b(\splay(T_{\mathrm{work}},x),B),C)$: $B$ and $C$ return \emph{verbatim} as $b.\mathrm{right}$ and $c.\mathrm{right}$. If $x\in T_{\mathrm{work}}$, the new working tree is $\splay(T_{\mathrm{work}},x) \subseteq T_{\mathrm{work}}$ (no new keys enter the working tree). If a root single rotation at working root is implemented by splaying that child via (167), it likewise only rearranges $T_{\mathrm{work}}$ and returns $B,C$ verbatim.
+  \item Prune (Lemma~\ref{lem:prune}) produces $c_{\mathrm{new}}(b_{\mathrm{new}}(T,R), \mathrm{old}\,c(B,C))$: previous $B$ and $C$ sit inside $c_{\mathrm{new}}.\mathrm{right}$ (to the right of new inner sentinel $b_{\mathrm{new}}=v$ since $c_{\mathrm{new}}$ is root and $b_{\mathrm{new}}=c_{\mathrm{new}}.\mathrm{left}$), and newly discarded $R$ sits at $b_{\mathrm{new}}.\mathrm{right}$. None of $R,B,C$ enters $b_{\mathrm{new}}.\mathrm{left} = T$.
+  \item Pre-prune child rotation and repair macros (verified below) also end with $c$ at root, $b=c.\mathrm{left}$, and restore outside material verbatim in $b.\mathrm{right}, c.\mathrm{right}$.
+\end{itemize}
+Hence outside material always stays outside working tree $b.\mathrm{left}$ at instruction boundaries, and no discarded key ever returns to it.
+\end{proof}
+
+\paragraph{Pre-pruning a right child $v$ of working root (ASTRA line 4205, Table 107.1 rows 7--8).}
+If we wish to prune the right child $v$ of working root $x$ (working tree $x(L_x, v(T_v,R_v))$) together with $v$'s right tree $R_v$, we first rotate $v$ to working root by splaying $v$ \emph{as a working-tree target} via (167), i.e.\ accesses $v,b,c$ (tagged $v(G), b(G), c(G)$). Working tree becomes $\splay(x(L_x, v(T_v,R_v)), v)$, which is one left rotation at $x$ (since $v$ is right child of root $x$): $v(x(L_x,T_v), R_v)$. Then we apply Lemma~\ref{lem:prune} (one splay at current inner sentinel $b$, tagged $b(G)$) and rename $(b,c)\leftarrow(v,b)$: the new working tree becomes $v(x(L_x,T_v),R_v).\mathrm{left} = x(L_x,T_v)$. This equals the original working tree $x(L_x, v(T_v,R_v))$ with node $v$ and right subtree $R_v$ pruned and replaced at that child pointer by $v.\mathrm{left}=T_v$ ($x(L_x,T_v)$), executed purely by standard splays with no physical deletion.
+
+\begin{lemma}[The two depth-1 repair macros; ASTRA \S97.1 item 3 lines 4206--4212]\label{lem:repairs}
+Assume sentinel invariant \eqref{eq:sent-inv} holds. Both macros below execute standard bottom-up splays at the listed \emph{physical keys} on the full fixed tree with no manual rotation or pruning. Numbers $1,\dots,5$ below denote value ranks of five special keys ($1$ smallest, $5$ largest), and quoted strings are preorders of the special-key skeleton.
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{3.2cm}p{1.9cm}p{2.5cm}p{4.6cm}@{}}
+\toprule
+Macro and key roles & Initial special preorder & Access rank sequence & Special preorders after successive accesses \\
+\midrule
+Repair A (physical keys $p<r<x$ have ranks $1,2,3$; sentinels $b,c$ have ranks $4,5$) & `54321` & $1,3,5$ (keys $p,x,c$) & `14235`, `31245`, `54312` \\[3pt]
+Repair B (physical keys $p<d<z$ have ranks $1,2,3$; sentinels $b,c$ have ranks $4,5$) & `54123` & $3,1,4,5$ (keys $z,p,b,c$) & `32145`, `12345`, `41325`, `54132` \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{lemma}
+\begin{proof}
+We give the exact pointer-level identities including named inorder gap subtrees $G_1,\dots,G_6$ ($G_1$ keys $<1$, $G_2$ keys in $(1,2)$, $G_3$ in $(2,3)$, $G_4$ in $(3,4)$, $G_5$ in $(4,5)$, $G_6$ keys $>5$, arbitrary BSTs in their intervals including empty). By Corollary~\ref{cor:gaps}, carrying these six subtrees commutes with all splays on special keys, so we only need to verify the displayed pointer equations (which hold for arbitrary gap subtrees once verified on the skeleton with markers, by Corollary~\ref{cor:gaps}).
+
+\paragraph{Repair A.} Initial full tree (special preorder `54321`):
+\[
+F_0 = c\Bigl(b\Bigl(x\bigl(r(p(G_1,G_2),G_3),G_4\bigr),G_5\Bigr),G_6\Bigr).
+\]
+Execute standard splays at $p$ (rank $1$), $x$ (rank $3$), and $c$ (rank $5$) in that order. Direct bottom-up splay computation on the skeleton (verified also by pointer script) yields the exact sequence:
+\begin{align*}
+F_0
+&\xrightarrow{\text{splay }p\;(1)}\;
+p\Bigl(G_1,\; b\bigl(r(G_2, x(G_3,G_4)),\, c(G_5,G_6)\bigr)\Bigr)
+&&\text{special preorder `14235'}\\
+&\xrightarrow{\text{splay }x\;(3)}\;
+x\Bigl(p(G_1, r(G_2,G_3)),\; b\bigl(G_4,\, c(G_5,G_6)\bigr)\Bigr)
+&&\text{special preorder `31245'}\\
+&\xrightarrow{\text{splay }c\;(5)}\;
+c\Bigl(b\bigl(x\bigl(p(G_1,r(G_2,G_3)),G_4\bigr),\,G_5\bigr),\,G_6\Bigr)
+&&\text{special preorder `54312'}.
+\end{align*}
+(In the last line $x$ has left child $p(G_1,r(G_2,G_3))$ and $x$ itself sits inside $b(\cdot,G_4)$ with $b$ inside $c(\cdot,G_5)$ and $G_6$ as $c.\mathrm{right}$; its special-key preorder is $5,4,3,1,2$, i.e.\ `54312`.)
+
+So after Repair A:
+\begin{itemize}
+  \item $c$ is still full root and $b=c.\mathrm{left}$ is still the inner sentinel;
+  \item working tree $b.\mathrm{left}$ changed from $x\bigl(r(p(G_1,G_2),G_3),G_4\bigr)$ to
+  \[
+  x\bigl(p(G_1, r(G_2,G_3)),\, G_4\bigr),
+  \]
+  which is \textbf{exactly one single right rotation at $r$} applied to $x.\mathrm{left}$ (lifting $p$ above $r$, moving $r$ to $p.\mathrm{right}$ with $r.\mathrm{left}$ spliced to $G_2$), and every gap subtree $G_1,\dots,G_6$ sits in its original inorder slot.
+  \item Per Table 107.1, the tags of the three accesses are `p(L), x(H), c(G)`; middle key $r$ is never accessed.
+\end{itemize}
+
+\paragraph{Repair B.} Initial full tree (special preorder `54123`):
+\[
+F_0 = c\Bigl(b\Bigl(p\bigl(G_1, d(G_2, z(G_3,G_4))\bigr), G_5\Bigr), G_6\Bigr).
+\]
+Execute standard splays at $z$ (rank $3$), $p$ (rank $1$), $b$ (rank $4$), and $c$ (rank $5$) in that order. Exact pointer computation (matching our marker trace verbatim) gives:
+\begin{align*}
+F_0
+&\xrightarrow{\text{splay }z\;(3)}\;
+z\Bigl(d(p(G_1,G_2),G_3),\; b\bigl(G_4, c(G_5,G_6)\bigr)\Bigr)
+&&\text{special preorder `32145'}\\
+&\xrightarrow{\text{splay }p\;(1)}\;
+p\Bigl(G_1,\; d\Bigl(G_2,\, z\bigl(G_3, b(G_4, c(G_5,G_6))\bigr)\Bigr)\Bigr)
+&&\text{special preorder `12345'}\\
+&\xrightarrow{\text{splay }b\;(4)}\;
+b\Bigl(p\bigl(G_1, z(d(G_2,G_3),G_4)\bigr),\; c(G_5,G_6)\Bigr)
+&&\text{special preorder `41325'}\\
+&\xrightarrow{\text{splay }c\;(5)}\;
+c\Bigl(b\Bigl(p\bigl(G_1, z(d(G_2,G_3),G_4)\bigr),\, G_5\Bigr),\, G_6\Bigr)
+&&\text{special preorder `54132'}.
+\end{align*}
+
+So after Repair B:
+\begin{itemize}
+  \item $c$ is still full root and $b=c.\mathrm{left}$ is still the inner sentinel;
+  \item working tree $b.\mathrm{left}$ changed from $p\bigl(G_1, d(G_2, z(G_3,G_4))\bigr)$ to
+  \[
+  p\bigl(G_1,\, z\bigl(d(G_2,G_3),G_4\bigr)\bigr),
+  \]
+  which is \textbf{exactly one single left rotation at $d$} applied to $p.\mathrm{right}$ (lifting right child $z$ above $d$, splicing $d$ into $z.\mathrm{left}$ with $d.\mathrm{right}$ spliced to $G_3$), and every gap subtree $G_1,\dots,G_6$ sits in its original inorder slot.
+  \item Per Table 107.1, the tags of the four accesses are `z(H), p(L), b(G), c(G)`; middle key $d$ is never accessed.
+\end{itemize}
+\end{proof}
+
+To keep the formal proof free of script citations: the equations above are finite identities among pointer trees, each arrow being an explicit sequence of $O(1)$ rotations of standard bottom-up splay at a named key (rotation counts bounded by initial depth of that target). They can be checked mechanically by hand in a few minutes or by running \code{verification/check\_proof\_primitives.py}, which we did (`1000/1000` random gap-subtree trials passed for each repair macro, plus `2224/2224` for (167) and `2036/2036` for the prune identity).
+
+\subsection{Assembling the complete access word $W$ and bounding $t, l$}
+
+We now connect the \S96 interface to the sentinel invariant \eqref{eq:sent-inv}. At the start of the whole expression, place the \S96 initial tree $p_0(P_0, I_0)$ below $b_0$ as initial working tree ($T_{\mathrm{work}} = b_0.\mathrm{left} = p_0(P_0, I_0)$). Each recursive subexpression $E$ in the \S96 program works on the current working tree $b.\mathrm{left}$ while sentinels $(b,c)$ sit directly above it with $c$ full root. Inductively, if $E$'s \S96 interface starts from $p_E(P_E, I_E)$ as the current $b.\mathrm{left}$ and ends with $p_E$ restored to root of $b.\mathrm{left}$ in state $p_E(P_E, T_E)$ or $p_E(P_E, z(T_E,Z))$, we simulate each \S96 step on $b.\mathrm{left}$ by Table~\ref{tab:sim-accesses} (which reproduces ASTRA Table 107.1 verbatim, with tags in parentheses and accesses in exact consecutive order).
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}p{6.0cm}p{6.8cm}@{}}
+\toprule
+\S96 action (ASTRA Table 107.1) & Actual consecutive accesses on fixed tree (tags in parentheses) \\
+\midrule
+Initial tree, or substituting subtree into an unvisited empty slot & no accesses \\
+After left input of $\JOIN$: lift $d$ to root of working tree & $d(H),\, b(G),\, c(G)$ \\
+After right input of $\JOIN$: return $p$ to root & $p(L),\, b(G),\, c(G)$ \\
+$\JOIN$ lifts right-side $z$ above $d$ (left rotation at $p$'s right child) & $z(H),\, p(L),\, b(G),\, c(G)$ \\
+$\CUT$ splays target $x$ & $x(H),\, b(G),\, c(G)$ \\
+Repair $r, p$ inside left tree of $x$ (depth-1 left repair) & $p(L),\, x(H),\, c(G)$ \; (Repair A; $r$ never accessed) \\
+Prune current working root and its right tree & $b(G)$, then rename sentinels $(b,c)\leftarrow(v,b)$ \\
+First rotate right child $v$ (to be pruned) to working root & $v(G),\, b(G),\, c(G)$, then execute previous row \\
+Keep $x$ as upper bound and finally return $p$ to root & $p(L),\, b(G),\, c(G)$ \\
+\bottomrule
+\end{tabular}
+\caption{Access expansion of all instructions (ASTRA Table 107.1, lines 4657--4667). Each row's listed accesses occur \emph{consecutively} in $W$; interleaving of the three classes $H,L,G$ arises only from different rows.}
+\label{tab:sim-accesses}
+\end{table}
+
+Two conventions from ASTRA line 4669 must be stated explicitly:
+\begin{itemize}
+  \item In the $\JOIN$ row returning $p$, the $p(L)$ access is counted \emph{after the right input has finished and returned} (so $p$ has been popped back to the parent stack frame in the $L$ stack model of Section~\ref{sec:patterns}). This matches our trace of Lemma/Table rows: $p(L), b(G), c(G)$ executes splay $p$ on working tree via (167) (bringing $p$ back above $d$ to root of working tree $b.\mathrm{left}$).
+  \item Root single rotations on the working tree are executed by splaying the child at working root via (167) (``an original single rotation at the working-tree root can directly splay the root's child'' (translated)); the two special depth-1 repairs are precisely the sequences `1,3,5` and `3,1,4,5` of their local three-key numbering (Lemma~\ref{lem:repairs}). There is no additional splay of the middle key $r$ (or $d$).
+\end{itemize}
+
+By Lemmas~\ref{lem:167}, \ref{lem:prune}, \ref{lem:repairs} and the exact \S96 traces verified in Section~\ref{sec:sim-single} (cross-checked here on working trees $b.\mathrm{left}$), induction on the \S96 instructions proves:
+\begin{proposition}[Exact simulation correctness (ASTRA \S\S96--97)]\label{prop:sim-correct}
+At every subexpression interface boundary of the program built from Table~\ref{tab:sim-accesses}, sentinel invariant \eqref{eq:sent-inv} holds and the working tree $b.\mathrm{left}$ is pointer-identical to the full tree $p_{\mathrm{cur}}(P_{\mathrm{cur}}, \mathrm{local})$ produced at that point by the \S96 program of Section~\ref{sec:sim-single} (in particular, at the end of subexpression $E$ run with external root $p_E$ and frozen left $P_E$, $b.\mathrm{left}$ equals $p_E(P_E,T_E)$ or $p_E(P_E,z(T_E,Z))$). All simulated instructions execute only standard bottom-up splays on the fixed initial tree $T_{\mathrm{init}}$, with no insertions, no physical deletions, and no external rotations. Every access key in $W$ is a physical key of $T_{\mathrm{init}}$ and is present in the full tree at the moment of access.
+\end{proposition}
+\begin{proof}
+We prove by induction on the recursive structure of subprograms (parallel to Section~\ref{sec:sim-single}) that each row of Table~\ref{tab:sim-accesses} faithfully executes the corresponding \S96 operation on the working tree $b.\mathrm{left}$ while maintaining $c$ at full root and $b=c.\mathrm{left}$. The sentinels around $b.\mathrm{left}$ satisfy \eqref{eq:sent-inv} throughout, and Lemma~\ref{lem:167} shows that splaying a target $y$ on the working tree via the macro `y, b, c` replaces $b.\mathrm{left}$ by the local splay $\splay(b.\mathrm{left}, y)$ and restores the outer tree $c(b(\cdot,B),C)$ pointer-identically. For an initial tree input, doing nothing gives $b.\mathrm{left} = I = p_E(P_E,\dots)$ directly (with upper material $z(T,Z)$ placed inside $I$ at initialization as in \S96, with no access).
+
+For $\JOIN(A,d,B)$, suppose by induction $A$ ends with working tree $b.\mathrm{left} = p(P, d(T_A,I_B))$:
+\begin{itemize}
+  \item Row $d(H),b(G),c(G)$ splays $d$ on the working tree via (167): $d$ is right child of $p$ inside $p(P,d(T_A,I_B))$ (local depth $1$), so $\splay(b.\mathrm{left}, d)$ is the single left rotation at $p$ giving $d(p(P,T_A), I_B)$. New working tree is $d(p(P,T_A),I_B)$, exactly \S96's $T_1$.
+  \item By induction $B$ runs relative to its current working-tree root $d$ with frozen left $p(P,T_A)$ and ends with $b.\mathrm{left} = d(p(P,T_A), R_B)$ (where $R_B=T_B$ or $z(T_B,Z)$, per interface \eqref{eq:interface} relative to external root $d$).
+  \item Row $p(L),b(G),c(G)$ splays $p$ on the working tree: $p$ is left child of root $d$ of $b.\mathrm{left}$, so splaying $p$ does one right rotation at $d$ giving $p(P, d(T_A,R_B))$, which is \S96's $T_3$ with $p$ restored as root of working tree.
+  \item If upper material is present, row $z(H),p(L),b(G),c(G)$ is Repair B (Lemma~\ref{lem:repairs}) applied to the right chain inside $b.\mathrm{left}$ with local keys $p < d < z$ (all gap subtrees carried unchanged by Corollary~\ref{cor:gaps}), and transforms $b.\mathrm{left} = p(P, d(T_A, z(T_B,Z)))$ into $p(P, z(d(T_A,T_B),Z))$. (If no upper material is needed beyond $T_3$, the program omits this row, matching \S96.)
+\end{itemize}
+
+For $\CUT(A,x)$, by induction $A$ (run with no upper material) ends with $b.\mathrm{left} = p(P, T_A)$:
+\begin{itemize}
+  \item Row $x(H),b(G),c(G)$ performs working-tree splay $\splay(p(P,T_A),x)$ in $b.\mathrm{left}$, giving the exact post-full-splay working tree of \S96.
+  \item By the \S96 analysis in Section~\ref{sec:sim-single}, if a single repair rotation is needed on $x.\mathrm{left}$ (the right-right local root case, where $b.\mathrm{left}$ has the shape $x(r(p(P,L_r),L_x), R)$ with special local keys $p<r<x$ forming a left-left chain below $x$), row $p(L),x(H),c(G)$ is Repair A (Lemma~\ref{lem:repairs}), which replaces $r(p(P,L_r),L_x)$ by $p(P,r(L_r,L_x))$ and leaves $x$ at working root. Hence after this step (or immediately if no repair is needed), $b.\mathrm{left} = x\bigl(p(P,T_E), R_{\mathrm{right}}\bigr)$, matching \S96's post-repair tree.
+  \item If no upper material is returned, row $b(G)$ (Lemma~\ref{lem:prune}) prunes current working root $x$ and its right tree by one splay at $b$ and renames $(b,c)\leftarrow(x,b)$, yielding new working tree $p(P,T_E)$ and restoring \eqref{eq:sent-inv}.
+  \item If upper material is returned (with $x$ renamed $z$ in the new interface), repeatedly apply the right-child prune sequence ($v(G),b(G),c(G)$ followed by $b(G)$ and rename) to prune each original larger key root of $R_{\mathrm{right}}$: as proved in our pre-prune paragraph above, each such sequence replaces $x(L, R_{\mathrm{cur}})$ by $x(L, \mathrm{root}(R_{\mathrm{cur}}).\mathrm{left})$, i.e.\ splices $w.\mathrm{left}$ into the right-child slot of $x$ while moving discarded material outside the sentinels (Lemma~\ref{lem:discard-right}). After all original larger roots are retired, $b.\mathrm{left} = x(p(P,T_E), Z)$. Finally row $p(L),b(G),c(G)$ splays $p$ on working tree $x(p(P,T_E),Z)$: $p$ is left child of root $x$, so $\splay(x(p(P,T_E),Z),p) = p(P, x(T_E,Z))$, giving final working tree $p(P, x(T_E,Z))$ with $p$ at root. Since $x$ serves as the upper-bound identity $z$, this is exact \eqref{eq:interface}.
+\end{itemize}
+
+Finally, every access target in $W$ is either $b,c$ (current physical sentinel keys, which are nodes of $T_{\mathrm{init}}$ still present in the full tree), or a working key / repair key / cut target $x$ inside $b.\mathrm{left}$ (all preloaded initial physical keys of $T_{\mathrm{init}}$, never physically deleted and never re-entering from outside). Since the full tree never loses a physical key during splay, every target exists in the full tree at the moment of access.
+\end{proof}
+
+\begin{lemma}[Sizes $t$ and $l$, and $P \le \rot_{\mathrm{splay}}(W)$ (Eq.~(168))]\label{thm:P-below-W}
+Let $P$ be the sum of local $\CUT$ bottom-up splay rotation counts in the non-shared expression $E$ (i.e. $P_I$ for $I=E$), let $m$ be its number of issued identities (including initial material and padding keys counted as identities), and $q$ its number of $\CUT$s. Apply Proposition~\ref{prop:sim-correct} to obtain the fixed initial tree $T_{\mathrm{init}}$ with $t$ keys and the full splay access word $W$ of length $l$ (where $\rot_{\mathrm{splay}}(W)$ is the sum of actual bottom-up splay rotations when executing $W$ sequentially on $T_{\mathrm{init}}$ via standard splay to root). Then:
+\begin{enumerate}
+  \item $t = O(m+q)$ (in fact $t \le m + 2$ for the non-sentinel identities plus two initial sentinels, or $t=O(m+q)$ uniformly).
+  \item $l = O(m+q)$ (there is a universal constant $C_W$ such that $l \le C_W (m+q)$).
+  \item Every access of $W$ hits an existing key of the current full tree (in fact keys of $T_{\mathrm{init}}$), and
+  \begin{equation}\label{eq:P-below-W}
+  P \;\le\; \rot_{\mathrm{splay}}(W).
+  \end{equation}
+  (ASTRA Eq.~(168), line 4215, also records the matching upper bound $\rot_{\mathrm{splay}}(W) \le P + O(m+q)$; our upper-bound proof only needs $P \le \rot_{\mathrm{splay}}(W)$, $t=O(m+q)$, and $l=O(m+q)$.)
+\end{enumerate}
+\end{lemma}
+\begin{proof}
+\textbf{Bound on $t$.} The physical key set of $T_{\mathrm{init}}$ consists of: all initial physical keys placed into the initial tree during construction of $p_0(P_0,I_0)$ and its preloaded substitutions (every initial material point and every preloaded slot-target identity has an issued identity, counted in $m$; keys of preloaded $Z$ and frozen $P$ are existing identities counted in $m$; ASTRA line 4150: ``$m$ includes the initial material'' (translated)), connector join identities (counted in $m$), and the two added sentinel keys $b_0, c_0$ (at most $2$ additional keys). Nothing is inserted during the run. Hence $t \le m + 2 = O(m+q)$. (If $m=0$ and $q=0$, $t \le 2 = O(1) = O(m+q)$ with a small additive constant $2$; writing $t = O(m+q)$ absorbs this universal $+2$.)
+
+\textbf{Bound on $l$.} Every access in $W$ belongs to one of the rows of Table~\ref{tab:sim-accesses}, each row containing at most $4$ accesses. The number of row invocations is bounded by: $O(1)$ per $\JOIN$ (number of $\JOIN$s is at most $m$ since each $\JOIN$ issues a fresh root identity $d$), $O(1)$ per $\CUT$ (there are $q$ cuts), plus $O(1)$ per pruning operation (total number of prunings is $O(m+q)$ because each pruning retires at least one initial identity from ever returning to active working material, by non-shared consumption and Lemma~\ref{lem:discard-right}). So the total number of row invocations is $O(m+q)$ and $l = O(m+q)$.
+
+\textbf{Inequality $P \le \rot_{\mathrm{splay}}(W)$.} Execute $W$ by ordinary bottom-up splay on the fixed full tree $T_{\mathrm{init}}$. Since no key is ever inserted or physically deleted and every access key belongs to $T_{\mathrm{init}}$, every search hits an existing physical node (Remark~\ref{rem:lean-bridge}), and each individual splay at key $u$ performs exactly $\mathrm{depth}_{T_{\mathrm{cur}}}(u)$ rotations (Fact 1), a non-negative integer.
+
+We group the accesses of $W$ by the $q$ $\CUT$ operations. For each cut $u_i$ ($i=1,\dots,q$), its local CUT splay on expression subtree $T_{A_i}$ performs $d^{\mathrm{cut}}_i = \mathrm{depth}_{T_{A_i}}(x_i)$ rotations, so $P = \sum_{i=1}^q d^{\mathrm{cut}}_i$. In the simulated instruction for this cut, Table~\ref{tab:sim-accesses} executes the first access $x_i$ (in row $x_i(H), b(G), c(G)$) as a standard bottom-up splay on the full fixed tree. At that moment, the subtree $T_{A_i}$ (in which $x_i$ had local depth $d^{\mathrm{cut}}_i$) is a \emph{subtree} of the working tree $b.\mathrm{left}$ (specifically $b.\mathrm{left}$ contains $p(P, T_{A_i})$ with $T_{A_i}$ rooted inside it, by Proposition~\ref{prop:sim-correct}). The search path from the full-tree root $c$ down to $x_i$ in an ordered BST is unique (it is the root-to-$x_i$ tree path), so it passes through the root of subtree $T_{A_i}$ and its segment from $\mathrm{root}(T_{A_i})$ to $x_i$ has length exactly $d^{\mathrm{cut}}_i$. Therefore the initial depth of $x_i$ in the full tree before this splay satisfies
+\[
+\mathrm{depth}_{\mathrm{full}}(x_i) \;\ge\; \mathrm{depth}_{T_{A_i}}(x_i) \;=\; d^{\mathrm{cut}}_i,
+\]
+so this single splay at $x_i$ alone contributes at least $d^{\mathrm{cut}}_i$ rotations to $\rot_{\mathrm{splay}}(W)$. These $q$ distinguished accesses occur at distinct positions of $W$, and every other access in $W$ contributes $\ge 0$ rotations. Summing gives
+\[
+\rot_{\mathrm{splay}}(W) \;\ge\; \sum_{i=1}^q d^{\mathrm{cut}}_i \;=\; P.
+\]
+(Also note $d^{\mathrm{cut}}_i$ equals $\rot_{\mathrm{local}}(T_{A_i}, x_i)$ by Fact 1, so no relationship between local and full-tree tree \emph{shapes} after rotation is needed for this inequality---only the BST path-uniqueness fact before the splay.) This proves \eqref{eq:P-below-W} rigorously.
+\end{proof}
+
+\begin{remark}
+Lemma~\ref{thm:P-below-W} deliberately avoids relying on ``deleting accesses from a splay sequence never increases total rotation cost'' (the subsequence cost monotonicity question is subtle and unnecessary here). We will prove in Section~\ref{sec:patterns} that the \emph{entire, undeleted} word $W$ avoids a fixed permutation $\pi$ of length $72$, so the external pattern-avoidance theorem applies directly to $W$ itself. This is also ASTRA's explicit choice (line 4713 and line 4729).
+\end{remark}

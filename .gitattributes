@@ -1,0 +1,12 @@
+# Default text normalization to LF on checkout
+* text=auto eol=lf
+
+# PDFs are binary
+*.pdf binary
+
+# Files whose exact SHA-256 / byte-identity is asserted: never convert line endings
+src/** -text
+notes/PROJECT_NOTES*.md -text
+
+# Shell scripts must keep LF endings to run in bash
+*.sh text eol=lf

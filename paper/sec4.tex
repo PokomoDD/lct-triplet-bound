@@ -1,0 +1,169 @@
+\section{Single-Tree Simulation of Non-Shared Expressions (ASTRA \S\S95--96)}\label{sec:sim-single}
+
+Our goal in Sections~\ref{sec:sim-single} and \ref{sec:sim-sentinels} is to prove that for \emph{any} non-shared expression $E$ (Definition~\ref{def:nonshared}), the sum $P$ of rotations of its local $\CUT$ bottom-up splays satisfies $P=O(m+q)$ with a universal constant independent of initial tree shapes, join nesting, input sizes, and cut positions (ASTRA Eq.~(192), proved here as Theorem~\ref{thm:local-linear}). The strategy is to simulate all local CUT splays by standard bottom-up splays on \emph{one fixed binary search tree} with \emph{no insertions, deletions, or external rotations}, producing an ordinary splay access word $W$ over initial keys, and then apply the external pattern-avoidance theorem (Section~\ref{sec:lean}) to $W$.
+
+This section establishes the \S96 single-tree interface (which uses full-tree CUT splays plus $O(m+q)$ manual single rotations and prunings); Section~\ref{sec:sim-sentinels} removes all manual operations using two sentinel keys and standard splays only.
+
+\paragraph{Notation and elementary facts about standard bottom-up splay.}
+Write $x(L,R)$ for a binary tree whose root has key $x$, left subtree $L$, and right subtree $R$, and write $\varnothing$ for the empty tree. All trees in these sections are strict binary search trees ($\mathrm{keys}(L) < x < \mathrm{keys}(R)$ recursively), so keys are pairwise distinct. Let $\splay(T,x)$ denote the tree obtained by standard bottom-up splay (Sleator--Tarjan \cite{SleatorTarjan1985}: while $x$ is not root, if its parent is the root do one \emph{zig}; otherwise if $x$ and its parent are both left children or both right children do a \emph{zig-zig}, rotating the grandparent first; otherwise do a \emph{zig-zag}, rotating the parent then the grandparent), and let $\rot(T,x)$ denote the number of single edge rotations performed. Standard bottom-up splay moves $x$ to the root of $T$. Splaying at a child of the root performs exactly one single rotation and is equivalent to that single root rotation.
+
+Two standard facts hold (the first is theorem \code{rotations\_splayUp} in \code{Basic.lean} lines 213--215, full path \nolinkurl{CslibFrontier/DataStructure/SplayTree/Basic.lean}, also checked by our differential test):
+\begin{enumerate}
+  \item \textbf{Rotation count equals initial depth.} If $x$ has depth $d$ in $T$ (root has depth $0$), then $\rot(T,x)=d$. Hence splaying $x$ at local depth $d_{\mathrm{loc}}$ in a local working tree $W$ costs $d_{\mathrm{loc}}$ rotations, and splaying the same key $x$ to the root of $p(P,W)$ (where $x\in W$ lies one edge below $p$ above its local root) costs $d_{\mathrm{loc}}+1$ rotations.
+  \item \textbf{Opaque off-path blocks.} Standard bottom-up splay (\code{splayUp}) only inspects and rotates nodes on the search path from $x$ to the root; every subtree hanging off that path is passed around verbatim as an unopened block.
+\end{enumerate}
+
+\subsection{Substitution into a never-searched initial empty slot}
+
+\begin{lemma}[Substitution lemma; ASTRA \S96.1 line 4126]\label{lem:subst}
+Let $I_0$ be an ordered initial BST, and let $S$ be a binary search tree substituted into a null child slot $(u,\mathrm{dir})$ of $I_0$ (so $u$ is an original node of $I_0$, $u.\mathrm{dir}$ was $\varnothing$ in $I_0$, and all keys of $S$ lie strictly inside the open key interval $(\ell_{\mathrm{low}},\ell_{\mathrm{high}})$ defined by that empty slot in $I_0$, bounded by consecutive original keys of $I_0$ or $-\infty,+\infty$, so that attaching $S$ yields an ordered BST $I_1$). Let $W=x_1,x_2,\dots,x_\ell$ be any sequence of access keys such that \emph{every} $x_j$ is a physical key of $I_0$ (hence $x_j\notin \mathrm{keys}(S)$ and every access hits an existing node throughout execution, since splays never remove keys from the full tree).
+
+Then executing standard bottom-up splays at $x_1,\dots,x_\ell$ on $I_1$ satisfies:
+\begin{enumerate}
+  \item Every search for $x_j$ hits the exact node with key $x_j$ (never a node of $S$, and never an empty slot). Its search path from the root visits \emph{no node of $S$}.
+  \item The sequence of edge rotations performed on $I_1$ at each access is identical in direction, count, and original-node endpoints to the sequence performed when executing the \emph{same} access sequence $W$ on $I_0$ (without $S$).
+  \item Throughout all $\ell$ splays, $S$ remains an intact subtree (identical internal pointer structure) hanging from a single child pointer of an original node at a slot whose original-key interval is still $(\ell_{\mathrm{low}},\ell_{\mathrm{high}})$; deleting $S$ from that child pointer (restoring it to $\varnothing$) recovers the exact current tree obtained by running $W$ on $I_0$.
+\end{enumerate}
+\end{lemma}
+\begin{proof}
+We prove all three statements simultaneously by induction on $j=0,1,\dots,\ell$. For $j=0$ (initial state $I_1$), $S$ hangs at $(u,\mathrm{dir})$, deleting $S$ gives $I_0$, and the invariant holds trivially. Assume the invariant holds before access $x_{j+1}$: the current full tree is $T^{\mathrm{full}}$, the current projected tree (replacing the child pointer to $S$ by $\varnothing$) is $T^{\mathrm{proj}}$, which equals the exact tree obtained by running $x_1,\dots,x_j$ on $I_0$, and $S$ hangs intact at one child slot $(u',\mathrm{dir}')$ of an original node $u'$ whose slot interval $(\ell_{\mathrm{low}},\ell_{\mathrm{high}})$ contains no keys of $T^{\mathrm{proj}}$.
+
+Since $x_{j+1}$ is an original key of $I_0$, $x_{j+1}\in \mathrm{keys}(T^{\mathrm{proj}})$ and $x_{j+1}\notin \mathrm{keys}(S)$. Both $T^{\mathrm{full}}$ and $T^{\mathrm{proj}}$ are strict ordered BSTs. Follow standard BST search for $x_{j+1}$ from the root of $T^{\mathrm{full}}$. Suppose for contradiction the search ever steps into $S$ at its root $s_{\mathrm{root}}$. Every subsequent step of BST search descends along child pointers inside $S$, so it can never leave $S$. On an ordered BST, BST search for a key $x_{j+1}$ stops at the first node whose key equals $x_{j+1}$ and otherwise descends; therefore it could only terminate inside $S$ at a node of $S$ with key $x_{j+1}$, contradicting $x_{j+1}\notin\mathrm{keys}(S)$ (and $x_{j+1}$ IS present in $T^{\mathrm{full}}$ outside $S$, so a correct BST search on an ordered tree must reach that node). Hence \textbf{the search path for $x_{j+1}$ visits no node of $S$}, and ends at the true node with key $x_{j+1}$.
+
+Because no node of $S$ is on the search path, the child pointer to $S$ lies strictly inside an \emph{off-path subtree} hanging from some node on the search path (or the slot is never touched by the search path at all). Deleting $S$ (restoring $(u',\mathrm{dir}')$ to $\varnothing$) therefore alters only off-path blocks along the search path: not a single node on the search path, not its ancestor relations, and not the left/right directions taken by the search change. Consequently the ancestor frame list $\mathrm{ctx}$ of $x_{j+1}$ in $T^{\mathrm{full}}$ matches that in $T^{\mathrm{proj}}$ key-for-key and direction-for-direction, with off-path subtree fields related by the projection map $\pi_S$ (deleting $S$).
+
+Standard bottom-up splay (\code{splayUp} in Lean's model, lines 195--210 of \code{Basic.lean}) operates only on the focused key $x$, its current left and right subtrees, and the ancestor frame list $\mathrm{ctx}$: at each zig, zig-zig, or zig-zag it constructs nodes from those fields and passes off-path subtrees around verbatim. By induction on the recursion of $\mathrm{splayUp}$, applying the same sequence of steps to $T^{\mathrm{full}}$ and to $T^{\mathrm{proj}}$ produces the exact same rotation sequence on original nodes, leaves $x_{j+1}$ at the root, and commutes with the projection $\pi_S$ ($\pi_S(T_{\mathrm{after}}^{\mathrm{full}}) = T_{\mathrm{after}}^{\mathrm{proj}}$). It also keeps $S$ attached intact as one child subtree at a single slot: rotations among nodes of $\{x_{j+1}\}\cup\mathrm{ctx}$ only reattach off-path blocks and never split $S$. Since all keys of $S$ remain in $(\ell_{\mathrm{low}},\ell_{\mathrm{high}})$ and no original key enters $(\ell_{\mathrm{low}},\ell_{\mathrm{high}})$, the slot from which $S$ hangs still corresponds to the empty slot between the consecutive original keys $\ell_{\mathrm{low}},\ell_{\mathrm{high}}$. This completes the induction step and proves all three claims.
+\end{proof}
+
+\begin{remark}[Bridge to Lean's \code{splay} model]\label{rem:lean-bridge}
+In Lean's \nolinkurl{CslibFrontier/DataStructure/SplayTree/Basic.lean} (lines 508--516, 615--618), \code{focusSearch x t []} returns \code{none} when \code{t = .nil}, and on a non-empty tree uses \code{.or (some ...)} to fall back to the last node on the search path; consequently for a key \code{x} not in \code{elements t} (with \code{t} non-empty), \code{splay x t} splays a \emph{different} fallback key to the root rather than failing. That is why the external theorem explicitly assumes \code{$\forall$ x $\in$ xs, x $\in$ elements t} (every access must succeed). Lemma~\ref{lem:subst} guarantees that for our simulated word $W$, \emph{every access hits an existing physical key of the current fixed tree}, so \code{focusSearch} finds the exact node with key $x$ (never fallback), the set of keys \code{elements} is invariant throughout the entire word, and rotations equal \code{ctx.length} (initial depth). Our differential test (Section~\ref{sec:lean-audit}) verified exact agreement of both resulting tree shape and rotation count between Lean's \code{splaySeq} and pointer-based bottom-up splay over $14{,}634$ splays ($31{,}466$ rotations, $0$ mismatches).
+\end{remark}
+
+\subsection{Interface with frozen left tree and optional upper material}
+
+We follow ASTRA \S96.1--\S96.3 (lines 4118--4142). For each subexpression $E$ of a non-shared expression, we build a recursive program with an \emph{external root} $p$ (which during the execution of $E$'s own instructions sits at the root of the full tree, with all local keys below it) and a frozen left subtree $P$ whose keys are all $<p$. All other initial local keys of $E$ are $>p$. There may also be an \emph{optional upper material} $(z,Z)$, where $z$ is a single key larger than all keys of the output $T_E$ of $E$, and $Z$ is a (possibly empty) tree whose keys are all larger than $z$. Starting from $p(P,I)$ (for initial material $I=z(T,Z)$ when $E$ is an initial tree with upper material, and $I$ built by the recursion otherwise), running the program for $E$ ends in the exact pointer tree
+\begin{equation}\label{eq:interface}
+p\bigl(P, T_E\bigr) \qquad\text{or}\qquad p\bigl(P, z(T_E, Z)\bigr),
+\end{equation}
+according to whether upper material is absent or present. Here $T_E$ is the exact BST output of evaluating expression $E$ locally. Every splay called on a target $x$ in $E$'s local program brings $x$ to the root of the full tree (or is simulated to do so by Section~\ref{sec:sim-sentinels}), and manual single rotations are only performed at the root or its immediate children.
+
+We strengthen the induction with two geometric invariants (ASTRA line 4138):
+\begin{enumerate}
+  \item[\textbf{(I1)}] Every pruning step removes a node $w$ together with its right subtree and replaces their attachment by $w$'s left subtree; at the moment of pruning, the removed keys form a \emph{key-order suffix} of the current local working key sequence being pruned (specifically of the right tree above a cut). In \S96 we describe pruning as detaching material; \S97 (Section~\ref{sec:sim-sentinels}) implements every pruning by one standard splay on the fixed full tree without physically deleting any node.
+  \item[\textbf{(I2)}] Every search target is a physical key already present in the initial tree (slot targets are preloaded before the run starts; no keys are created mid-run). Any substituted tree $S$ that must not be searched lies inside an initial empty slot between two consecutive surviving boundary keys (or in the \emph{first} initial gap immediately to the right of the last surviving key, or immediately right of $p$ if the right output is empty), and is never pruned before it is handed upward. Discarded material is always placed to the right of the kept keys and the designated upper material, protecting these slots.
+\end{enumerate}
+
+\begin{lemma}[Local-to-full splay boundary repair; ASTRA \S95 lines 4096--4098]\label{lem:root-repair}
+Let the full tree be $p(P, W)$ with root $p$, left subtree $P$, and right subtree $W$ containing $x$. Let $T' = \splay(W,x)$ be the local bottom-up splay of $W$ at $x$, and let $B'$ be the strict left subtree of $x$ in $T'$ (so local $\CUT$ keeps $B'$). Now instead perform a standard bottom-up splay at $x$ on the \emph{whole} tree $p(P,W)$, bringing $x$ to the full root. Then after at most one single right rotation at the root of $x.\mathrm{left}$, the subtree $x.\mathrm{left}$ becomes pointer-identical to $p(P,B')$. Moreover the repair rotation is needed \emph{only} in the right-right boundary case where exactly one local ancestor $r$ of $x$ remained and $x$ was the right child of $r$ (or the analogous parity case after complete pairs).
+\end{lemma}
+\begin{proof}
+Splaying $x$ in $W$ has initial depth $d_{\mathrm{loc}}$ in $W$; in $p(P,W)$ it has depth $d_{\mathrm{loc}}+1$ with one extra ancestor $p$ above the root of $W$. Bottom-up splay pairs search edges from the bottom upward: as long as at least two unpaired local edges inside $W$ remain, both paired rotations occur strictly inside $W$ (their grandparent lies inside $W$), so every complete local double rotation is pointer-identical between the two splays, with identical off-path blocks attached (after complete pairs, the intermediate shapes below $p$ are identical in both executions by induction on the number of complete pairs processed).
+
+When fewer than two local edges remain above $x$ (i.e., $x$ is either the root of the current local subtree $W_{\mathrm{cur}}$, or has one local parent $r$ which is the root of $W_{\mathrm{cur}}$), we inspect the remaining configurations explicitly, writing $L_x, R_x$ for the current left and right subtrees of $x$, etc.:
+
+\begin{enumerate}
+  \item \textbf{No local ancestor remains ($x$ is root of $W_{\mathrm{cur}}$).} Current local subtree is $W_{\mathrm{cur}} = x(L_x,R_x)$ (so local splay from this point does $0$ further rotations; $B' = L_x$ by combining with the local output of the already-completed local double rotations, since complete local pairs commute with the projection below $p$). Full tree is $p(P, x(L_x,R_x))$. Full splay performs one left rotation at $p$:
+  \[
+  p\bigl(P,x(L_x,R_x)\bigr) \longmapsto x\bigl(p(P,L_x), R_x\bigr).
+  \]
+  Then $x.\mathrm{left} = p(P,L_x)$. Since the already-completed pairs produced exactly $L_x$ as the left subtree that local splay gives at $x$, $B'=L_x$, and $x.\mathrm{left}=p(P,B')$ with \emph{zero} repair rotations. (For $d_{\mathrm{loc}}=0$, $L_x$ is literally the original left subtree of $x$, so $B'=L_x$ directly.)
+
+  \item \textbf{One local ancestor $r$ remains and $x$ is the left child of $r$} ($r$ is the root of $W_{\mathrm{cur}}$, right child of $p$ on the full path $p\to r\to x$). Write $W_{\mathrm{cur}} = r(x(L_x,M),R_r)$. Local remaining splay does one right rotation at $r$ giving $x(L_x, r(M,R_r))$, so the local final left subtree at $x$ is $B'=L_x$. Full splay on $x$ (zig-zag: right rotation at $r$, then left rotation at $p$) gives
+  \[
+  p\bigl(P,r(x(L_x,M),R_r)\bigr)
+  \longmapsto p\bigl(P,x(L_x,r(M,R_r))\bigr)
+  \longmapsto x\bigl(p(P,L_x), r(M,R_r)\bigr).
+  \]
+  Hence $x.\mathrm{left} = p(P,L_x) = p(P,B')$ with \emph{zero} repair rotations.
+
+  \item \textbf{One local ancestor $r$ remains and $x$ is the right child of $r$} (right-right chain $p \to r \to x$; $W_{\mathrm{cur}} = r(L_r, x(L_x,R_x))$). Local remaining splay does one left rotation at $r$ giving $x(r(L_r,L_x),R_x)$, so local final left subtree is $B'=r(L_r,L_x)$. Full splay on $x$ (right-right zig-zig: left rotate at $p$, then left rotate at $r$) gives
+  \[
+  p\bigl(P,r(L_r,x(L_x,R_x))\bigr)
+  \longmapsto r\bigl(p(P,L_r),x(L_x,R_x)\bigr)
+  \longmapsto x\bigl(r(p(P,L_r),L_x), R_x\bigr).
+  \]
+  Now $x.\mathrm{left} = r\bigl(p(P,L_r),\,L_x\bigr)$: its root is $r$, left child $p$ with $p.\mathrm{right}=L_r$, and $r.\mathrm{right}=L_x$. One single \textbf{right rotation at $r$} (the root of $x.\mathrm{left}$) yields
+  \[
+  p\bigl(P,\,r(L_r,L_x)\bigr) = p(P,B').
+  \]
+  This is exactly ASTRA's unique repair case (``the extra rotation occurs in exactly this last case'', English translation).
+\end{enumerate}
+
+Finally, justify the induction on complete pairs: $\mathrm{splayUp}$ processes pairs bottom-up. If $d_{\mathrm{loc}}\ge 2$, the deepest local pair involves $x$, its local parent $p_1$, and local grandparent $p_2$ (all inside $W$, since $p$ is above $W_{\mathrm{cur}}$ and there are at least two local ancestors $p_1,p_2$ above $x$). The exact same zig-zig or zig-zag triple restructure is executed in local and full splay, producing the same node $x$ with the same current local left/right subtrees and reducing the local ancestor list by two while leaving $p(P,\cdot)$ above it intact. Induction on $d_{\mathrm{loc}}$ therefore reduces to the three base cases above and proves the lemma.
+\end{proof}
+
+\subsection{$\JOIN$ and $\CUT$ programs with exact intermediate shapes}
+
+\paragraph{Initial tree input.}
+For $E$ an initial input tree $T$, set $I=T$ (without upper material) or $I=z(T,Z)$ (with upper material), and do nothing, immediately obtaining \eqref{eq:interface}.
+
+\paragraph{$\JOIN(A,d,B)$ program (ASTRA \S96.2 lines 4130--4134).}
+Run with external root $p$ (initial full-tree root, frozen left $P$) and optional own upper material $(z,Z)$, where $z$ exceeds all keys of $A,B$ and $d$ (and keys of $Z$ exceed $z$).
+\begin{enumerate}
+  \item Construct the program for $B$ with external root $d$ and upper material $(z,Z)$ to obtain its initial local material tree $I_B$. All keys of $I_B$ are $>d$: they come from $B$'s domain (all $>d$), from $z,Z$ (with $z$ above all keys of $A,B,d$), or from slot-target identities preloaded for $B$ (all $>d$ by key order inside $B$'s domain).
+  \item Run the program for $A$ with external root $p$, frozen left $P$, and upper material $(d,I_B)$. By induction on $A$, it ends with $p$ at the full root in state
+  \[
+  T_0 = p\bigl(P,\,d(T_A,I_B)\bigr).
+  \]
+  \item \textbf{Single rotation 1 (left rotation at root $p$):} lifts right child $d$ to the full root:
+  \[
+  p\bigl(P,d(T_A,I_B)\bigr) \;\longmapsto\; d\bigl(p(P,T_A),\,I_B\bigr) =: T_1.
+  \]
+  Now external root for the next phase is $d$ (it is the full root), frozen left tree is $p(P,T_A)$ (all keys $<d$), and initial right tree is $I_B$.
+  \item Run the program for $B$ (parameterized by input material tree $I_B$, frozen left $p(P,T_A)$, external root $d$, and upper material $(z,Z)$ if present) from $d(p(P,T_A),I_B)$. By induction on $B$, it ends with $d$ at full root at
+  \[
+  T_2 = d\bigl(p(P,T_A),\,R_B\bigr), \qquad R_B = T_B \text{ or } z(T_B,Z).
+  \]
+  \item \textbf{Single rotation 2 (right rotation at full root $d$):} lifts left child $p$ to the full root:
+  \[
+  d\bigl(p(P,T_A),R_B\bigr) \;\longmapsto\; p\bigl(P,\,d(T_A,R_B)\bigr) =: T_3.
+  \]
+  \item If $E$ has no upper material, $R_B=T_B$, and $T_3 = p(P,d(T_A,T_B))$ is already the desired output. If $E$ has upper material $(z,Z)$, then $R_B = z(T_B,Z)$ is the right child of $d$ inside $p.\mathrm{right}=d(T_A,z(T_B,Z))$, and \textbf{single rotation 3 (left rotation at $p$'s right child $d$)} lifts $z$ above $d$:
+  \[
+  p\bigl(P,d(T_A,z(T_B,Z))\bigr)
+  \;\longmapsto\;
+  p\bigl(P,\,z(d(T_A,T_B),Z)\bigr).
+  \]
+\end{enumerate}
+Thus $\JOIN$ uses at most \textbf{three} single manual rotations (at most one when there is no upper material) and reaches exact \eqref{eq:interface} with $p$ at the full root.
+
+\paragraph{$\CUT(A,x)$ program (ASTRA \S96.3 lines 4138--4142).}
+Run with external root $p$, frozen left $P$, and optional own upper material role (when $E$ is to return upper material, its upper key will be $x$ itself and its material tree $Z$; otherwise no upper material).
+\begin{enumerate}
+  \item Run the program for $A$ with external root $p$, frozen left $P$, and \emph{no upper material}. By induction it ends at $p(P,T_A)$ with $p$ at full root. (Preloads of slot targets and $Z$ into initial empty slots are made at initial-tree construction time, before any operation runs; see slot protection below.)
+  \item Perform a standard bottom-up splay at $x$ on the full tree $p(P,T_A)$, bringing $x$ to the full root. By Lemma~\ref{lem:root-repair} (with $W=T_A$, local CUT output $B'=T_E$ the strict left subtree of local $\splay(T_A,x)$), after at most \textbf{one} single right rotation at the root of $x.\mathrm{left}$ we have $x.\mathrm{left} = p(P,T_E)$. The full tree is now
+  \[
+  x\bigl(p(P,T_E),\,R_{\mathrm{right}}\bigr),
+  \]
+  where all keys in $R_{\mathrm{right}}$ are $>x$.
+  \item \textbf{No upper material:} detach $x$ and its entire right tree $R_{\mathrm{right}}$, keeping $x.\mathrm{left} = p(P,T_E)$. This is exact $p(P,T_E)$ with $p$ at full root, using \textbf{zero} extra single rotations (and one detachment removing at least the identity $x$).
+  \item \textbf{With upper material (physical key $x$ serves as new $z$):} preloaded $Z$ sits in $R_{\mathrm{right}}$ with all keys of $Z$ strictly greater than $x$ and strictly smaller than every original key $>x$ of $A$'s domain (ASTRA line 4140). Do \textbf{one single right rotation at full root $x$} to return $p$ to full root:
+  \[
+  x\bigl(p(P,T_E),R_{\mathrm{right}}\bigr) \;\longmapsto\; p\bigl(P,\,x(T_E,R_{\mathrm{right}})\bigr).
+  \]
+  Now repeatedly prune the root $w$ of the current right tree $R_{\mathrm{cur}}$ (initially $R_{\mathrm{cur}}=R_{\mathrm{right}}$) \emph{as long as $w$ is an original key (not a key of $Z$)}: replace $w$ (root of $p.\mathrm{right}.\mathrm{right}$ at each step, all cuts above the left part) and its right subtree by $w.\mathrm{left}$. Because every key of $Z$ is smaller than every original key of $R_{\mathrm{right}}$, at each such step all keys of $Z$ lie in $w.\mathrm{left}$ (if $w$ is original and in $R_{\mathrm{cur}}$, any $Z$ key in $R_{\mathrm{cur}}$ with key $<w$ is in $w.\mathrm{left}$; could a $Z$ key lie in $w.\mathrm{right}$ with key $>w$? No: all $Z$ keys are $<$ every original key of $R_{\mathrm{right}}$, so every $Z$ key in $R_{\mathrm{cur}}$ is $<w$ and hence in $w.\mathrm{left}$!). Thus pruning $w$ and $w.\mathrm{right}$ keeps $Z$ intact in $w.\mathrm{left}$, removes a suffix of $R_{\mathrm{cur}}$ in key order ($\{w\}\cup\mathrm{keys}(w.\mathrm{right})$ are precisely all keys of $R_{\mathrm{cur}}$ that are $\ge w$), and retires at least one original key $w$. After finitely many steps the root of $R_{\mathrm{cur}}$ is not an original key; the only keys left in $R_{\mathrm{cur}}$ are keys of $Z$ (or none), so $R_{\mathrm{cur}} = Z$ (even if $Z=\varnothing$). The final tree is exactly $p(P, x(T_E,Z))$, the interface form with upper material $(x,Z)$.
+\end{enumerate}
+Each $\CUT$ therefore uses at most \textbf{two} extra single manual rotations (the boundary repair in step 2 and the right rotation in step 4), plus one detachment or $O(1)$ amortized number of suffix prunings per retired original key.
+
+\paragraph{Slot-target preloading and protection (ASTRA line 4138--4140).}
+All substitutions happen at \emph{initial tree construction time}, before the run starts, so Lemma~\ref{lem:subst} applies globally to all of them simultaneously (by induction over the finite list of substituted trees, each placed in a disjoint initial empty slot). For a $\CUT(A,x)$ where $x$ is an empty-slot target of $A$'s final output boundary:
+\begin{itemize}
+  \item If $x$ lies between two adjacent keys of the final kept output, choose an initial empty slot whose interval lies between those two keys and substitute $x$ there.
+  \item If $x$ is a new maximum to the right of the last surviving key of $A$'s output, place it in the \emph{first} initial empty slot immediately to the right of that last surviving key (never a later gap beyond unused material, which might be pruned or mis-positioned); if the right output is empty so there is no last surviving right key, the last surviving key can be the external root $p$ itself.
+  \item If $Z$ must also be placed immediately to the right of $x$ in key order and $x$ is itself substituted, substitute the single tree $x(\varnothing, Z)$ into that slot. Then searching for $x$ hits $x$ before ever entering the subtree $Z$ (all keys of $Z$ are $>x$ in $x.\mathrm{right}$, while $x$'s search stops AT $x$), so the search path to $x$ is unaffected by $Z$, and rotations preserve the gap slot containing $Z$.
+\end{itemize}
+Lemma~\ref{lem:subst} (applied to the surrounding unsubmitted initial tree after fixing the final preloaded targets $x$ that \emph{are} searched) guarantees that all splays on unsubmitted preloaded trees neither enter those trees nor rotate their internal nodes, and all searches hit their intended physical keys.
+
+\subsection{Counting in the \S96 model (Eq.~(165))}
+
+In the \S96 model:
+\begin{itemize}
+  \item Each $\CUT$ executes one full-tree bottom-up splay at $x$ on $p(P,T_A)$. By Fact 1 (rotation count equals depth), this full splay performs $d_{\mathrm{loc}}+1$ rotations where $d_{\mathrm{loc}}$ is the local CUT rotation count for that cut. Summed over all $q$ cuts, the full-tree CUT splays perform exactly
+  \begin{equation}\label{eq:165}
+  P + q
+  \end{equation}
+  rotations (ASTRA line 4148).
+  \item Extra single manual rotations total at most $3 q_{\mathrm{join}} + 2 q \le 3m + 2q = O(m+q)$, because each $\JOIN$ issues one fresh identity $d$ so $q_{\mathrm{join}}\le m$. (Detachment-only prunings without upper material use no rotation; with upper material they are included in the suffix prunings below.)
+  \item Total number of prunings across the entire expression is $O(m+q)$: every pruning removes a node $w$ and its right subtree from the active working material and retires at least one previously issued initial identity from ever returning to any active working tree (non-shared expressions never reuse consumed inputs). Since total issued identities are $m$, total prunings are $\le m$ plus $O(q)$ top-level detachments, hence $O(m+q)$.
+\end{itemize}
+So the \S96 simulation executes exactly $q$ local-to-full CUT splays (with total rotation count $P+q$) plus $O(m+q)$ single manual rotations and $O(m+q)$ suffix prunings, on an initial tree of $O(m)$ initial physical keys (all issued identities, plus $O(1)$ outer boundary keys if counted separately). Section~\ref{sec:sim-sentinels} now replaces every manual rotation and every pruning by standard bottom-up splays on one fixed tree.

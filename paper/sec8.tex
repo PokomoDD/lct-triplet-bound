@@ -1,0 +1,171 @@
+\section{Closing the Complexity Proof: $\Theta(n\log n)$ Worst-Case Time}\label{sec:closing}
+
+\subsection{Linear local-splay lemma for non-shared expressions}
+
+\begin{theorem}[Linear local-splay bound, ASTRA \S108.1 Eq.~(192) lines 4715--4729]\label{thm:local-linear}
+For every non-shared expression $I$ (Definition~\ref{def:nonshared}) with $m$ issued identities and $q$ $\CUT$ operations, the sum $P=P_I$ of rotation counts of all local bottom-up splays executed by $\CUT$ operations satisfies
+\begin{equation}
+\boxed{\ P \;=\; O(m+q)\ }
+\tag{192}\label{eq:192}
+\end{equation}
+with a constant independent of the initial BST shapes, nesting structure of $\JOIN$, relative sizes of left and right inputs, cut positions, cut target types (existing key versus preloaded slot target), upper-material presence, key alphabet, and label permutation. Equivalently there is a single universal constant $C_{\mathrm{loc}}$ (depending only on the external splay linearity constant $C_{72}$ and universal simulation size constants) such that $P \le C_{\mathrm{loc}}(m+q)$ for all non-shared expressions.
+\end{theorem}
+\begin{proof}
+If $q=0$ there are no $\CUT$ operations and $P=0$, so the bound holds trivially. Assume $q\ge 1$, hence $m+q\ge q\ge 1$.
+
+By the construction of Sections~\ref{sec:sim-single} and \ref{sec:sim-sentinels}, $I$ is simulated by standard bottom-up splay on \emph{one} fixed initial ordered BST $T_{\mathrm{init}}$ containing $t$ physical keys, producing the complete access word $W$ of length $l$. By Lemma~\ref{thm:P-below-W}:
+\begin{enumerate}
+  \item $t=O(m+q)$ (in fact $t\le m+2$ up to the $O(1)$ outer sentinel keys, and $t\le O(m+q)$ with a fixed universal constant);
+  \item $l=|W|=O(m+q)$ (there is a fixed universal constant $C_W$ with $l\le C_W(m+q)$, independent of $I$);
+  \item $P\le \rot_{\mathrm{splay}}(W)$ (Eq.~\eqref{eq:P-below-W}), and every access in $W$ succeeds on $T_{\mathrm{init}}$ (every target key is a physical key of $T_{\mathrm{init}}$, never physically deleted). Thus $\rot_{\mathrm{splay}}(W)=\operatorname{rot}_{\code{splay}}(W,T_{\mathrm{init}})$ in the notation of Lemma~\ref{lem:length-norm}.
+\end{enumerate}
+By Theorem~\ref{thm:W-avoids}, $W$ itself (with no access deleted) avoids the fixed permutation $\pi=(213[312645])[1234]$ of size $s=72$ (and via Lemma~\ref{lem:lean-pattern-equiv}, \code{AvoidsListPattern} $\pi_{\mathrm{Lean}}$ $W$ holds). Applying Lemma~\ref{lem:length-norm} (Eq.~\eqref{eq:189}) at $s=72$ with $C_{72}\in\mathbb{N}$ obtained from \nolinkurl{exists_splaySeqRotations_le_of_avoidsPattern} $72$ gives
+\[
+P \;\le\; \operatorname{rot}_{\code{splay}}(W,T_{\mathrm{init}})
+\;\le\; C_{72}\cdot \max\{t,l\}.
+\]
+Since $t=O(m+q)$, $l=O(m+q)$, and $m+q\ge 1$, we have $\max\{t,l\}=O(m+q)$ with a constant absorbing the fixed constants in items 1 and 2, hence $P=O(m+q)$. All constants are absolute: $C_{72}$ is fixed once by the external theorem at $s=72$ (uniform over all patterns of size $72$ and all linear orders and trees), and the simulation size constants depend only on the fixed per-instruction access counts of Table~\ref{tab:sim-accesses} (each \S96 action emits at most $5$ simulated accesses: maximum row length in Table~\ref{tab:sim-accesses} is $4$, plus at most one splay triple per local boundary step, all bounded by fixed constants per issued identity or cut).
+
+We explicitly record what is \textbf{not} used in this proof (ASTRA line 4619 (translated from Chinese: ``the proof below is independent of Sections 103--105'') and line 4729):
+\begin{itemize}
+  \item No offline BST execution algorithm from ASTRA \S\S98--100 and no conditional equivalences Eq.~(172)--(173).
+  \item No word-pair cost comparison $C(U_I)\le K C(U_I^+)$ or continuous-finger cross-pairing estimates from \S\S103--105 (Eq.~(179)--(188)). In particular, splay cost is \emph{never} compared between two different words via subsequence monotonicity; we apply pattern-avoidance linearity directly to the exact unsplit full word $W$ ($P\le\rot_{\mathrm{splay}}(W)$ uses only non-negativity of rotations of the other accesses of $W$ itself, Lemma~\ref{thm:P-below-W}).
+  \item No replacement of $W$ by the shorter subsequence of \S96.5 targets (Eq.~(166) is not needed here; in particular we never assume $\operatorname{rot}$ of a subsequence bounds $\operatorname{rot}$ of $W$ from above).
+  \item Dynamic optimality of splay and the BST dynamic finger conjecture for LCT auxiliary trees are never assumed.
+\end{itemize}
+\end{proof}
+
+\subsection{Rotation budget closing and constant-fixing order}
+
+We now substitute Theorem~\ref{thm:local-linear} back into the LCT-side rotation budget. Recall from Section~\ref{sec:lct-imports}:
+\begin{itemize}
+  \item $N = n\log_2(2+n) = \Theta(n\log n)$ for $n\ge 2$; $K=\sum_u k_u = O(N)$ and $Q=O(N)$ (Imported Proposition~\ref{imp:basic-budgets}).
+  \item $R$ is total real rotations in LCT auxiliary splay trees, $R=R_{\mathrm{pair}}+Z$ with $0\le Z\le Q=O(N)$; $V=\sum_u V_u$ is the summed pre-batch path-union quantity of Eq.~\eqref{eq:18} (Imported Proposition~\ref{imp:eq18}); $X=\sum_u X_u$ is the residual double-rotation cost of Eq.~\eqref{eq:25}.
+  \item All estimates used below---Eq.~\eqref{eq:18}, Eq.~\eqref{eq:25}, Eq.~\eqref{eq:85}, Eq.~\eqref{eq:174}---were derived in the notes \emph{before} and \emph{without} assuming $R=O(N)$ or Eq.~\eqref{eq:192} (ASTRA lines 4733--4735). The fixed internal parameter $L$ of Imported Proposition~\ref{imp:eq25} is chosen once in advance, before any asymptotic constant below is fixed.
+\end{itemize}
+
+\begin{proposition}[Closing the rotation count; ASTRA \S108.2 lines 4731--4745]\label{prop:R-linear}
+For the fixed internal parameters of Imported Proposition~\ref{imp:eq25}, the total LCT auxiliary rotation count satisfies $R=O(N)$, and consequently also $V=O(N)$, $X=O(N)$, and $R_{\mathrm{pair}}=O(N)$, with constants independent of $n$, input tree shapes, leaf labels, and batch interleavings.
+\end{proposition}
+\begin{proof}
+Proceed in the four ordered steps of ASTRA \S108.2 (lines 4731--4745).
+
+\textbf{Step 1 (Eq.~(25)).} By Imported Proposition~\ref{imp:eq25} (Eq.~\eqref{eq:25}) there are fixed constants $c_0',c_1'>0$ (depending only on the already-fixed internal parameters, not on $n$ or input) with
+\[
+R \;\le\; c_0' N + c_1'(V+X).
+\]
+
+\textbf{Step 2 (Eq.~(174) encoding of $X$).} By Imported Proposition~\ref{imp:eq174} (Eq.~\eqref{eq:174}, ASTRA \S\S16.1, 45.1, 89.1, 99.4, 101; lines 4371--4374 and 4736), there is one non-shared expression $I$ obtained by merging the per-batch non-shared encodings via final $\JOIN$s that perform \emph{no splay} and only create fresh $\JOIN$ boundary identities, together with the fixed inert initial material construction recorded in Section~\ref{sec:expr-model}, such that with $L_I=m_I+q_I$:
+\[
+L_I = O(N+V),\qquad X \le P_I + c_E(N+V)
+\]
+for a fixed constant $c_E>0$. Here $P_I$ is the sum of local $\CUT$ splay rotation counts of $I$. Because the final merging operations are $\JOIN$s with no splay and no $\CUT$ (and inert initial material contributes zero $\CUT$ splays), merging contributes $0$ to local $\CUT$ splay rotation counts: the local $\CUT$ splay rotation sum of the merged expression equals the sum $P_I$ of the local $\CUT$ splays encoded inside it (identity bookkeeping of issued identities is already reflected in $m_I$ of $L_I$, with $L_I=O(N+V)$). By definition $m_I+q_I=L_I=O(N+V)$, so $m_I+q_I\le c_I(N+V)$ for a fixed constant $c_I$ (note $N\ge 1$ for all $n\ge 1$ since $\log_2(2+n)\ge \log_2 3>1$, so $O(N+V)$ absorbs additive universal constants as well). Counting \emph{all} issued identities (initial material keys, $\JOIN$ roots, slot targets) in $m_I$ is essential here (ASTRA line 4736 warns against counting only third-round access points).
+
+\textbf{Step 3 (Applying Eq.~(192) to get Eq.~(193)).} Apply Theorem~\ref{thm:local-linear} to this fixed-size-bound expression $I$: there is a universal constant $C_{\mathrm{loc}}$ (independent of $n,V,N$) such that $P_I \le C_{\mathrm{loc}}(m_I+q_I) = C_{\mathrm{loc}} L_I$. Hence
+\[
+P_I \;\le\; C_{\mathrm{loc}}\, L_I \;=\; O(L_I) \;=\; O(N+V).
+\]
+Substituting into the bound on $X$ from Step 2 gives
+\[
+X \;\le\; P_I + c_E(N+V) \;=\; O(N+V).
+\]
+Substituting $X=O(N+V)$ into Step 1's inequality $R\le c_0' N + c_1'(V+X)$, there exist \textbf{fixed} constants $c_2,c_3>0$ (determined by $c_0',c_1',c_E,c_I,C_{\mathrm{loc}}$ only, all already fixed) such that for all inputs
+\begin{equation}
+R \;\le\; c_2 N + c_3 V.
+\tag{193}\label{eq:193}
+\end{equation}
+
+\textbf{Step 4 (Arbitrarily small coefficient on $R$ from Corollary~\ref{cor:V-delta}, fixing $\delta$ after $c_2,c_3$).}
+Corollary~\ref{cor:V-delta} (derived in Section~\ref{sec:lct-imports} from Imported Propositions \ref{imp:eq18} (Eq.~\eqref{eq:18}) and \ref{imp:eq85} (Eq.~\eqref{eq:85}) and $Q+K=O(N)$) states that for \emph{every} fixed real $\delta>0$ there exists a constant $c_\delta>0$ (depending only on $\delta$ and the fixed LCT parameters) such that for all inputs
+\[
+V \;\le\; \delta R + c_\delta N.
+\]
+Crucially, we now choose $\delta$ \emph{after} $c_2,c_3$ in \eqref{eq:193} have been fixed: set
+\[
+\delta := \frac{1}{2 c_3}\qquad(>0).
+\]
+Applying Corollary~\ref{cor:V-delta} with this fixed $\delta$ gives a fixed $c_\delta$ such that
+\[
+R \;\le\; c_2 N + c_3\bigl(\delta R + c_\delta N\bigr)
+\;=\; c_3\delta R + (c_2 + c_3 c_\delta) N
+\;=\; \tfrac12 R + (c_2 + c_3 c_\delta) N.
+\]
+Rearranging $\frac12 R \le (c_2+c_3 c_\delta) N$ (valid since $R$ and $N$ are real non-negative numbers) gives
+\[
+R \;\le\; 2(c_2 + c_3 c_\delta)\, N \;=\; O(N).
+\]
+Substituting $R=O(N)$ back into $V\le\delta R + c_\delta N$ yields $V=O(N)$, and from $X=O(N+V)$ we get $X=O(N)$. Finally $R_{\mathrm{pair}}=R-Z$ with $0\le Z\le Q=O(N)$ gives $R_{\mathrm{pair}}=O(N)$ (and $R_{\mathrm{pair}}\le R=O(N)$ already gives $O(N)$ directly).
+\end{proof}
+
+\begin{remark}[Why the ordering is non-circular, and why Eq.~(80) alone cannot be subtracted]\label{rem:no-circularity}
+Two points prevent a hidden circularity or invalid subtraction:
+\begin{enumerate}
+  \item Every inequality used to prove \eqref{eq:193} (\eqref{eq:25}, \eqref{eq:174}, and the non-shared local-splay bound \eqref{eq:192}) is independent of the assertion $R=O(N)$: Eq.~\eqref{eq:192} bounds local splay rotations of abstract non-shared expressions via a fixed permutation pattern, with no reference to LCT execution costs. Thus deriving \eqref{eq:193} with fixed $c_2,c_3$ never assumes $R=O(N)$. Only \emph{after} $c_3$ is a fixed numerical constant do we invoke the \emph{arbitrarily-small-coefficient} statement $V\le\delta R + c_\delta N$ at the specific value $\delta=1/(2c_3)$. Quantifier order is $\forall\delta>0\ \exists c_\delta\ \forall\mathrm{input}$, so instantiating at $\delta=1/(2c_3)$ is legitimate even though $c_3$ was computed from earlier bounds.
+  \item Using Eq.~(80) alone ($V=O(N+X)$, recorded as a remark in Section~\ref{sec:lct-imports}) together with $X=O(N+V)$ would give only $V=O(N+V)$ and $R=O(N+V)$---which is tautological ($V=O(N+V)$ says nothing new) and cannot be rearranged to cancel $V$ or $R$. What breaks the cycle is Eq.~\eqref{eq:85} (Imported Proposition~\ref{imp:eq85}): $D^{=}+D^{\ne}\le\epsilon R + O_\epsilon(N)$ for \emph{every fixed} $\epsilon>0$, which gives $V\le\delta R + c_\delta N$ with $\delta$ smaller than $1/c_3$. We do not use Eq.~(80) in the closing step at all.
+\end{enumerate}
+\end{remark}
+
+\subsection{Upper bound and matching $\Omega(n\log n)$ lower bound}\label{sec:lower-bound}
+
+\begin{theorem}[Worst-case tight bound of algorithm v3, ASTRA \S108.3 Eq.~(194) lines 4747--4755]\label{thm:theta}
+Let $T_{\max}(n)$ be the maximum worst-case running time of algorithm v3 over all pairs of legal rooted binary input trees with $n$ leaves, all assignments of the common $n$ distinct leaf labels (all label permutations), and all resulting batch interleavings, in the pointer-model cost measure of Section~2 (expected/amortized $O(1)$ hash-table operations; raw input character scan of $S$ characters counted separately as $O(S)$ if included). Then
+\begin{equation}
+\boxed{\ T_{\max}(n) \;=\; \Theta(n\log n).\ }
+\tag{194}\label{eq:194}
+\end{equation}
+For every fixed input pair and labeling, excluding the separate $O(S)$ input scan, the algorithm runs in $O(n\log n)$ time.
+\end{theorem}
+\begin{proof}
+\textbf{Upper bound $T_{\max}(n)=O(n\log n)$.}
+By Imported Proposition~\ref{imp:basic-budgets} item 7, total running time of v3 for any legal input pair and labeling (excluding raw character scan $O(S)$) is $T = O(N) + O(R)$, where $N=n\log_2(2+n)$. By Proposition~\ref{prop:R-linear}, $R=O(N)$ with constant independent of the input. Substituting gives $T = O(N)$ uniformly over all inputs. For $n\ge 2$, $N = n\log_2(2+n)$ satisfies $\log_2 n \le \log_2(2+n) \le \log_2(3n) = \log_2 n + \log_2 3$, so $N = \Theta(n\log n)$. Hence $T_{\max}(n) = O(n\log n)$, and for any fixed input pair and labeling $T=O(n\log n)$.
+
+\textbf{Lower bound $T_{\max}(n)=\Omega(n\log n)$.}
+Since $T_{\max}(n)$ is a maximum over inputs, it suffices to exhibit, for each $n\ge 4$, \emph{one} pair of legal rooted binary trees $T_1,T_2$ with $n$ leaves (every internal node has exactly two children, Section~\ref{sec:triplet-identity}) and \emph{one} assignment of $n$ distinct labels, on which v3 performs $\Omega(n\log n)$ light-leaf insertions, each costing $\Omega(1)$ deterministic pointer work. Choose $T_2$ arbitrarily as a fixed legal rooted binary tree on the same $n$ labels (for example, any balanced binary tree with those leaf labels); $T_2$'s shape affects only the order of insertion, never the count of light-leaf insertions below.
+
+First recall what one light-leaf insertion entails in v3 (\code{final\_triplet.cpp}, batch processing described in Section~\ref{sec:repro}---see algorithm v3 description in Section 2 and \nolinkurl{src/final_triplet.cpp} lines 1280--1399). For each internal node $u$ of $T_1$ in post-order, v3 extracts the light subtree leaf set $B_u$ of size $k_u$ and inserts its leaves one by one in ascending \dfn\ order of $T_2$ into the LCT-maintained compressed virtual tree, also inserting/updating order information in the external \code{DfnSplay} structure. Each individual light-leaf insertion executes at least a fixed positive number of elementary pointer operations independent of $T_2$: allocating/initializing its virtual-tree object from the object pool, performing BST comparisons and inserting the key into the standard splay tree \code{DfnSplay} (creating a new tree node and performing at least one link/pointer assignment), and linking/accessing LCT nodes. In particular each light-leaf insertion costs at least $c_{\mathrm{ins}}>0$ deterministic pointer operations in the worst case (expected hash-table bounds can only reduce collision costs, never reduce the mandatory constant pointer writes per leaf below this positive constant).
+
+Now count total light-leaf insertions $\sum_{u\ \mathrm{internal}} k_u$.
+
+\emph{Step L1: Perfect $T_1$ with $m=2^{j}$ leaves ($j\ge 1$).}
+Take $T_1^{\mathrm{perf}}(m)$ to be the perfect binary tree with $m=2^j$ leaves and $j$ levels of internal nodes (root at depth $0$, leaves at depth $j$). For each depth $i\in\{0,1,\dots,j-1\}$ there are exactly $2^i$ internal nodes at depth $i$, and the subtree rooted at each such node has $2^{j-i}$ leaves split equally between its two children: $2^{j-i-1}$ leaves on the left and $2^{j-i-1}$ leaves on the right. Therefore for every internal node $u$ at depth $i$:
+\[
+h_u = 2^{j-i-1}, \qquad k_u = 2^{j-i-1},
+\]
+(the two child leaf counts are equal, so by the heavy/light tie-breaking convention \code{heavy} chooses the left child and \code{light} chooses the right child, giving $k_u = 2^{j-i-1}$ and $h_u = k_u \ge k_u$). The number of light leaves inserted by all internal nodes at depth $i$ is exactly
+\[
+2^i \cdot k_u = 2^i \cdot 2^{j-i-1} = 2^{j-1} = \frac{m}{2},
+\]
+independent of $i$. Summing over the $j$ internal depths $i=0,\dots,j-1$ gives
+\[
+\sum_{u\ \mathrm{internal}} k_u \;=\; \frac{m}{2}\, j \;=\; \frac{m}{2}\log_2 m.
+\]
+(This is consistent with the general upper bound $K\le n\lfloor\log_2 n\rfloor$ of Imported Proposition~\ref{imp:basic-budgets}: $(n/2)\log_2 n \le n\lfloor\log_2 n\rfloor$ for $n=2^j$.)
+
+\emph{Step L2: General $n\ge 4$ via embedding a perfect subtree.}
+For $n\ge 2$ let
+\[
+m := 2^{\lfloor\log_2 n\rfloor}.
+\]
+By definition of floor, $m\le n < 2m$, so $m > n/2$ and $m = 2^{\lfloor\log_2 n\rfloor}$ satisfies $\log_2 m = \lfloor\log_2 n\rfloor\ge 1$.
+\begin{itemize}
+  \item If $m=n$ ($n$ is a power of $2$), take $T_1=T_1^{\mathrm{perf}}(n)$ itself: by Step L1 it performs $(n/2)\log_2 n = (n/2)\lfloor\log_2 n\rfloor$ light-leaf insertions.
+  \item If $m<n$ (so $1\le n-m<m$ since $n<2m$), construct a legal rooted binary tree $T_1$ with $n$ leaves by taking the root with two children: a perfect binary subtree $S=T_1^{\mathrm{perf}}(m)$ with $m$ leaves as one child, and an arbitrary rooted binary tree $R$ with $n-m$ leaves as the other child. Such a rooted binary tree $R$ with $n-m\ge 1$ leaves exists for every integer $n-m\ge 1$ (a single leaf for $n-m=1$, and for $n-m\ge 2$ a caterpillar with $n-m-1$ internal nodes along one spine and $n-m$ leaves). Since $S$'s leaf count $m$ is \emph{strictly} greater than $R$'s leaf count $n-m$ (because $m>n/2>n-m$), $S$ is the \code{heavy} child of the root (not a tie) and $R$ is the \code{light} child. At every internal node $u$ strictly inside $S$, the leaf counts of its two children are computed entirely within $S$ and are therefore identical to those in standalone $T_1^{\mathrm{perf}}(m)$. Consequently the heavy/light decomposition restricted to $S$ coincides with that of $S$ alone, and every light-subtree insertion batch of internal nodes of $S$ occurs in $T_1$'s post-order execution (each leaf of $B_u$ for $u$ inside $S$ is a light leaf of $T_1$ inserted in batch $u$). Hence $T_1$ performs at least as many light-leaf insertions as $S$ does internally:
+  \[
+  \sum_{u\ \mathrm{internal\ of}\ T_1} k_u \;\ge\; \frac{m}{2}\log_2 m
+  \;=\; \frac{m}{2}\lfloor\log_2 n\rfloor.
+  \]
+\end{itemize}
+In both cases (power of two or general $n\ge 4$),
+\[
+K_{\mathrm{light}} = \sum_{u} k_u \;\ge\; \frac{m}{2}\lfloor\log_2 n\rfloor
+\;>\; \frac{n}{4}\lfloor\log_2 n\rfloor
+\;\ge\; \frac{n}{8}\log_2 n,
+\]
+where the last inequality uses $\lfloor x\rfloor\ge x/2$ for real $x=\log_2 n\ge 2\ge 1$ (indeed $\lfloor x\rfloor > x-1$ and for $x\ge 2$, $x-1\ge x/2$). Each of these $\ge (n/8)\log_2 n$ light-leaf insertions costs at least $c_{\mathrm{ins}}>0$ deterministic pointer operations, so total running time on this input pair is at least
+\[
+T(T_1,T_2) \;\ge\; c_{\mathrm{ins}}\cdot \frac{n}{8}\log_2 n \;=\; \Omega(n\log n).
+\]
+Choosing a labeling for $T_1,T_2$ (any fixed bijection between leaf positions and the $n$ labels) and taking the maximum over all legal pairs and labelings gives $T_{\max}(n)=\Omega(n\log n)$ for all $n\ge 4$ (and for $n=2,3$, $n\log n=O(1)$ is absorbed in the asymptotic constant). Combining upper and lower bounds gives \eqref{eq:194}.
+
+\textbf{Model qualifications (ASTRA line 4753).} This tight bound is stated in the cost model of Section 2 and \code{PROJECT\_NOTES.md}: (i) worst case is maximized over tree shapes and leaf label assignments; (ii) hash tables are assumed to have expected/amortized $O(1)$ access---no constant-time guarantee is given against adversarially chosen hash collisions; (iii) if raw input character count $S$ is billed separately, reading input adds $O(S)$; (iv) neither the algorithm nor its C++/Python source files were modified to obtain this bound.
+\end{proof}
