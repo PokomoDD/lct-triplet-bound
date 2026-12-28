@@ -60,7 +60,7 @@ A non-shared expression uses three operations (paper §3): an initial BST, $`\ma
 Because CUT discards right subtrees without splaying them, direct simulation by whole-tree splay does not apply (paper §§4–5). Using two sentinel keys $`b<c`$, the paper maintains at instruction boundaries $`c`$ as full root, $`b=c.\mathrm{left}`$, and the simulated working tree at $`b.\mathrm{left}`$. Local CUT splays are carried out by standard bottom-up splays on the full tree, together with pruning by a splay at $`b`$ and sentinel renaming $`(b,c)\leftarrow(v,b)`$, and two depth-1 repair sequences (Lemmas 5.2–5.6, Eq. (167)). Discarded material stays outside the working tree and does not re-enter (Lemma 5.5). The resulting access word $`W`$ on the fixed initial tree of $`t`$ physical keys has length $`l`$ satisfying $`t = O(m+q)`$ and $`l = O(m+q)`$; every access in $`W`$ targets a key present at the time of access (no insertions or deletions occur), and the local CUT rotation sum satisfies
 
 $$
-P \le \operatorname{rot}_{\mathrm{splay}}(W)
+P \le \mathrm{rot}_{\mathrm{splay}}(W)
 $$
 
 (Lemma 5.8).
@@ -80,10 +80,10 @@ in the sense of containing no indices with strictly increasing times whose selec
 The external Lean theorem `exists_splaySeqRotations_le_of_avoidsPattern` states that for each $`s`$ there is a natural constant $`C_s`$ such that for every permutation $`\pi`$ of size $`s`$, every linear order $`\alpha`$, every ordered tree, and every successful-access word avoiding $`\pi`$, the rotation count of standard splay is at most $`C_s`$ times the word length. In the quoted statement the word length must equal the number of distinct keys in the tree. A length-normalization lemma (Lemma 7.1, Eq. (189)) handles the case where $`|W|\ne \tau`$, giving
 
 $$
-\operatorname{rot}_{\mathrm{splay}}(W) \le C_s \max\{t,l\}
+\mathrm{rot}_{\mathrm{splay}}(W) \le C_s \max\{t,l\}
 $$
 
-(Section 7.4). Together with $`P \le \operatorname{rot}_{\mathrm{splay}}(W)`$ and $`t,l = O(m+q)`$, this yields $`P = O(m+q)`$ uniformly (Eq. (192)), hence $`P_I = O(N+V)`$ and $`X = O(N+V)`$. Substituting into the imported inequality $`R \le c_0' N + c_1'(V+X)`$ gives $`R \le c_2 N + c_3 V`$ with fixed constants $`c_2,c_3`$. Choosing $`\delta = 1/(2c_3)`$ after fixing $`c_2,c_3`$ in $`V \le \delta R + c_\delta N`$ gives $`R = O(N)`$, and therefore $`V=O(N)`$ and $`X=O(N)`$. Combined with $`T = O(N) + O(R)`$ and the lower-bound construction above, this gives $`T_{\max}(n)=\Theta(n\log n)`$.
+(Section 7.4). Together with $`P \le \mathrm{rot}_{\mathrm{splay}}(W)`$ and $`t,l = O(m+q)`$, this yields $`P = O(m+q)`$ uniformly (Eq. (192)), hence $`P_I = O(N+V)`$ and $`X = O(N+V)`$. Substituting into the imported inequality $`R \le c_0' N + c_1'(V+X)`$ gives $`R \le c_2 N + c_3 V`$ with fixed constants $`c_2,c_3`$. Choosing $`\delta = 1/(2c_3)`$ after fixing $`c_2,c_3`$ in $`V \le \delta R + c_\delta N`$ gives $`R = O(N)`$, and therefore $`V=O(N)`$ and $`X=O(N)`$. Combined with $`T = O(N) + O(R)`$ and the lower-bound construction above, this gives $`T_{\max}(n)=\Theta(n\log n)`$.
 
 ## Dependencies and scope of the result
 
