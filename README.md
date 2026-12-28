@@ -1,239 +1,217 @@
 # Worst-Case $\Theta(n\log n)$ Time for a Link-Cut Tree Algorithm for Common Triplet Counting
 
-**An informal preprint with an explicitly delineated proof boundary and local Lean re-verification.**
-Prepared for GitHub only — **not submitted to arXiv**.
+An informal preprint with an explicitly delineated proof boundary and local Lean re-verification.
 
-- **Manuscript (PDF):** [`paper.pdf`](paper.pdf) (67 pages, compiled from [`paper/main.tex`](paper/main.tex), Sections 1–10 in `paper/sec1.tex`–`paper/sec10.tex`, bibliography in `paper/references.bib`)
-- **Algorithm source (authoritative):** [`src/final_triplet.cpp`](src/final_triplet.cpp) (LCT algorithm v3), with a pure-Python mirror [`src/triplet_agg.py`](src/triplet_agg.py) and an independent static-top-tree oracle [`src/triplet_toptree.cpp`](src/triplet_toptree.cpp)
-- **Research notes (original Chinese logs):** [`notes/`](notes/) — reading guide in [`notes/README.md`](notes/README.md)
-- **Model and human contributions (exact attributions and author quotes):** [`notes/PROVENANCE_AND_CONTRIBUTIONS.md`](notes/PROVENANCE_AND_CONTRIBUTIONS.md)
-- **Independent verification of the external Lean theorem:** [`verification/README.md`](verification/README.md), verbatim outputs in [`verification/VERIFIED_OUTPUTS.md`](verification/VERIFIED_OUTPUTS.md)
+**Author:** PokomoDD (joint human–AI research; see [Contributions and provenance](#human-and-ai-contributions))
+**Status:** Informal preprint (not peer-reviewed) · **License:** Apache-2.0
+
+**Key links:** [Read the paper (`paper.pdf`, 67 pages)](paper.pdf) · [LaTeX sources](paper/main.tex) · [Algorithm C++ source](src/final_triplet.cpp) · [Notes reading guide](notes/README.md) · [Lean verification record](verification/README.md) · [Provenance & SHA-256 archive](notes/PROVENANCE_AND_CONTRIBUTIONS.md)
 
 ---
 
-## 中文快速上手（Quickstart in Chinese）
+## 中文导读：这个项目在解决什么问题，妙在哪里？
 
-### 这个仓库做了什么、没主张什么
+- **研究的问题**：给定两棵有 $n$ 片叶子、叶标签相同的有根二叉树 $T_1, T_2$，统计它们的公共有根三叶数 $C(T_1,T_2)$（等价地，有根三叶距离为 $\binom{n}{3}-C(T_1,T_2)$）。
+- **为什么不是“又一个单 $\log$ 算法”**：三叶距离/计数做到 $O(n\log n)$ 的方法早已存在（如基于 HDT 的 Brodal 等 2013 方法，以及由四叶距离改编的路线）。本仓库**不主张首次实现单 $\log$**。这里研究的是**作者构想的一种特定 LCT 算法 v3 本身的最坏情况时间复杂度**：对 $T_1$ 做重轻分解，按 $T_2$ 的深度优先序（dfn）批量插入轻子树的叶子，用 link-cut tree（LCT）维护活跃叶在 $T_2$ 上诱导的压缩虚拟树，并用一个外置标准 splay 树 `DfnSplay` 维护 dfn 顺序。
+- **此前的空白与本文结论**：对这种自然的 LCT 实现，标准 LCT 摊还分析只能给出 $O(n\log^2 n)$ 上界，跨 `access`/splice 区间直接套动态手指定理又会遇到跨区间指针与净势跳变障碍，其最坏运行时间是否为 $O(n\log n)$ 此前未被证明。本文证明：**在不改变算法的前提下，它的最坏情况时间就是紧的 $\Theta(n\log n)$**（定理 1.1 / 定理 8.4，含匹配的 $\Omega(n\log n)$ 下界构造）。
+- **证明的四个特点（也是最值得读的部分）**：
+  1. **化归到非共享 `JOIN/CUT` 表达式**：把 LCT 剩余真实旋转归结为“无分支复用、CUT 只做局部自底向上 splay 并只保留左子树”的代数表达式上的局部旋转数，而不去直接控制整个 LCT 的全局势。
+  2. **固定树上的精确模拟**：用两个哨兵键 $b<c$ 把上述局部 CUT 操作精确模拟为**同一棵固定初始 BST 上的标准自底向上 splay**——全程无插入、无物理删除，每次模拟访问都命中真实存在的键，并满足局部 CUT 旋转数 $P \le \operatorname{rot}_{\mathrm{splay}}(W)$。
+  3. **完整访问词本身避固定长度 72 模式**：访问词 $W$ 不做任何删减或重排编号。按来源标签把 $W$ 分成三股 $H,L,G$，证明 $H$ 避 `213`、$L$ 避 `312645`（栈帧纪律）、$G$ 的最长上升子序列 $\mathrm{LIS}(G)\le 3$，再用模式代入证明 **$W$ 本身**避开固定排列 $\pi=(213[312645])[1234]$（长度为 $72$）。
+  4. **靠“避模式 $\Rightarrow$ splay 线性”绕开动态最优性**：外部 Lean 定理证明标准 splay 在避开固定模式的访问词上是线性的（常数只依赖模式长度 $s$）。配合长度归一化与严格非循环的常数选取次序闭账 $R=O(N)$。**全程不假设 splay 动态最优性，也不假设 LCT 辅助 splay 树满足 BST 动态手指猜想**（Cole 动态手指定理只用于外置 `DfnSplay`）。
+- **信任边界（务必知道）**：最终定理建立在两类外部输入之上——(a) LCT 侧五条归约/记账命题（论文中的 Imported Propositions 3.1–3.4、3.8），引自 AI 参与的研究笔记，**未做 Lean 形式化、未经人类同行评审、本文未从头重证**；(b) 引自 `cslib-frontier` 的外部 splay 模式回避线性定理，上游标注为 *"unrefereed AI-generated Lean 4 formalization"*，我们已在本地用官方 Lean 4.37.0 从源码重新编译，核查内核公理与传递闭包，并做了 14,634 次 splay 的独立差分对拍（0 不一致）。论文完整给出证明的部分（事件和、模拟、模式回避、长度归一化、闭账与下界）也**未做 Lean 形式化**。
+- **跑代码**：编译与测试命令见下文 [Quick start](#quick-start)（中英文通用）。
 
-1. **研究对象**：作者（人类）提出并实现（与 AI 协作）的一种特定 LCT 三叶树算法 **v3**（`src/final_triplet.cpp`）：对 $T_1$ 做重轻分解，按 $T_2$ 的 dfn 升序批量插入轻子树叶，用 LCT 维护活跃叶在 $T_2$ 上的压缩虚拟树，并用外置标准 splay 树 `DfnSplay` 做 dfn 顺序查询。
-2. **结论**：在指针模型、哈希表期望/均摊 $O(1)$（原始输入字符扫描另计 $O(S)$）下，证明**该算法本身**的最坏情况运行时间为 $\Theta(n\log n)$。程序输出公共有根三叶数 $C(T_1,T_2)$；二叉树的 rooted triplet distance 为 $\binom{n}{3}-C(T_1,T_2)$。
-3. **明确不主张“首次单 log”**：公共三叶计数/三叶距离的 $O(n\log n)$ 算法早已存在（HDT 方法、借鉴四叶距离的方法；无根四叶单 log 更早）。本仓库附带独立的静态 top tree 实现（`src/triplet_toptree.cpp`）仅供交叉对拍与说明技术背景，复杂度证明不依赖它。标准 LCT 摊还分析对该算法只给出 $O(n\log^2 n)$，此前其是否为最坏 $O(n\log n)$ 是开放的。
-4. **信任边界必须看清**（详见下文英文表格与论文 Table 2）：
-   - **Imported LCT 侧命题**（预算闭合、式 (18)(25)(85) 与式 (174) 的非共享 `JOIN/CUT` 编码）来自 AI 参与的研究笔记：**未在 Lean 中形式化、未经人类同行评审、本文未从头重证**；
-   - **外部 splay 模式回避线性定理**引自 `cslib-frontier`（上游原文标注 `"unrefereed AI-generated Lean 4 formalization"`，源自 Renfei Zhou 的仓库）：**已在本机用官方 Lean 4.37.0 从源码重新编译**，内核公理只有 `[propext, Classical.choice, Quot.sound]`，传递闭包扫描无 `sorry`/自定义公理，54/54 个源文件 GitHub blob SHA-1 匹配，并通过 14,634 次 splay 的独立指针对拍（0 不一致）；
-   - **本文完整写出的数学证明**（事件和恒等式、单树与双哨兵模拟、访问词 $W$ 本身避固定长度 72 模式 $\pi=(213[312645])[1234]$、长度归一化、闭账常数次序与下界构造）给出完整推导，但**未做 Lean 形式化**；其中有限指针恒等式附带可运行脚本验证。
-   - **不使用** splay 动态最优性，也不假设 LCT 辅助 splay 树满足 BST 动态手指猜想（Cole 的动态手指定理只用于外置 `DfnSplay`）。
-5. **模型归属**：本次 2026-12-28 的整理、证明展开、Lean 本地重建与审计、测试与论文/仓库构建，经作者明确确认归属于 **`kimi K3.2 Flash`**，且已按作者要求以纯末尾追加方式写入 `PROJECT_NOTES.md` 第 9 节（原件第 1–286 行一字未动）。各笔记模型分工原话与确认原话见 [`notes/PROVENANCE_AND_CONTRIBUTIONS.md`](notes/PROVENANCE_AND_CONTRIBUTIONS.md)。
-6. **公开副本隐私脱敏与仓库状态**：公开仓库中的所有本机绝对路径已做**同行内**脱敏（`PROJECT_NOTES_TRASH.md` 中 12 行本地磁盘路径替换为 `<REDACTED_LOCAL_PATH>`，`src/final_triplet.cpp` 注释行 1048 的本地编译器路径替换为 `g++`，日志中的工具链目录路径替换为 `<REDACTED_LOCAL_TOOLCHAIN_DIR>`），**不增删任何一行、代码语义不变**，因此论文引用的所有行号仍然准确；脱敏前后的 SHA-256 对照见下文英文第 6 节与 `notes/PROVENANCE_AND_CONTRIBUTIONS.md` §4。工作区原始文件未做脱敏（仅 `PROJECT_NOTES.md` 有作者要求的第 9 节归属追加）。论文 PDF 已更新且作者栏仍为占位 `PokomoDD`；本仓库已上传至 GitHub 公开仓库（后续脱敏版本同步更新远端），不提交 arXiv。
+---
 
-### 编译与运行算法
+## Overview and main result (English)
 
-输入：标准输入连续读入两棵**有根二叉** Newick 树（以 `;` 结尾），叶标签可以是任意非空字符串（不含空白与 `( ) , : ;`），两树叶子集合必须完全相同；内节点名与 `:分支长` 可选并会被跳过。输出：单个整数 $C(T_1,T_2)$（$n<3$ 时输出 `0`）。默认模式（不加任何 flag）就是被分析的 v3 算法（保留 early-stopping `access`）。
+### 1. Problem and positioning
+
+Given two rooted binary phylogenetic trees $T_1$ and $T_2$ on the same set of $n$ leaf labels, the program counts the number $C(T_1,T_2)$ of three-leaf subsets inducing the same rooted triplet topology in both trees. For binary trees the rooted triplet distance is
+
+$$d_{\mathrm{trip}}(T_1,T_2) = \binom{n}{3} - C(T_1,T_2).$$
+
+**Prior art and what is *not* claimed.** Worst-case $O(n\log n)$ algorithms for triplet distance already exist: the hierarchical decomposition tree (HDT) approach of Brodal et al. (SODA 2013), and adaptation of quartet-distance techniques going back to Brodal, Fagerberg & Pedersen (Algorithmica 2004); see Sand et al. (2013, *Biology*) for a survey and triplet identities, and Sand et al. (2013, *BMC Bioinformatics*) for a simplified $O(n\log^2 n)$ practical variant. Top-tree and static top-tree techniques also provide $O(n\log n)$ approaches (Alstrup et al., 2005). We claim **no priority on achieving $O(n\log n)$ triplet distance or counting**.
+
+**What is new here: complexity of one specific LCT algorithm.** The object of study is the LCT-based algorithm **v3** (`src/final_triplet.cpp`), whose design originated with the human author and whose complexity under standard LCT amortization was previously unknown beyond $O(n\log^2 n)$:
+
+1. Heavy/light decomposition on $T_1$ (larger leaf-count child is `heavy`, ties to the left child). Each internal node $u$ of $T_1$ is one batch event: the heavy component's leaf set $H_u$ is retained, and the light component's $k_u = |B_u|$ leaves ($h_u = |H_u| \ge k_u$) are extracted in ascending $T_2$ depth-first (`dfn`) order and inserted into $H_u$'s structure.
+2. Each structure maintains the **compressed virtual tree** in $T_2$ induced by its active leaves: active leaves and branching points are explicit LCT nodes, compressed chains are represented lazily by compressed-edge lengths (`elen`) and lazy aggregate fields, and batches interleave LCT `access` (with early stopping), `findCover`, branching-point insertion splay, and `flushPend`.
+3. An **external standard splay tree (`DfnSplay`)** keyed by $T_2$ `dfn` supports predecessor/successor and insertion-position queries via standard splay insertions; it is completely separate from the LCT auxiliary splay trees.
+
+### 2. Main theorem and cost model
+
+**Theorem (Theorem 8.4 / Eq. (194) in the paper; stated in the introduction as Theorem 1.1).** Let $T_{\max}(n)$ be the worst-case running time of algorithm v3 maximized over rooted binary tree shapes of $T_1, T_2$ with $n$ leaves, assignments of the $n$ distinct leaf labels, and resulting batch interleavings. Then, **given the imported LCT-side propositions and the quoted external Lean splay theorem delimited below**,
+
+$$T_{\max}(n) = \Theta(n\log n).$$
+
+- **Upper bound:** all non-rotation LCT costs and external work already sum to $O(N)$ where $N = n\log_2(2+n) = \Theta(n\log n)$, so total time $T = O(N) + O(R)$ for the total real LCT auxiliary rotation count $R$. The proof shows $R = O(N)$.
+- **Matching lower bound ($\Omega(n\log n)$):** for every $n \ge 4$, embedding a perfect binary tree with $m = 2^{\lfloor \log_2 n\rfloor}$ leaves as a strict heavy child (and $n-m$ leaves in the sibling subtree) forces at least $\frac{n}{8}\log_2 n$ light-leaf insertions, each costing a positive constant amount of deterministic pointer work. Thus $\Omega(n\log n)$ is unavoidable for v3 on such inputs, and the upper bound is tight for the algorithm itself (so the $\Theta(n\log n)$ worst-case asymptotic bound is tight for v3 itself).
+- **Cost model:** pointer/node model ($O(1)$ per pointer read/write, comparison, pool allocation, or single rotation); hash tables for leaf-label lookup assumed **expected or amortized $O(1)$** under non-adversarial hashing (no worst-case $O(1)$ guarantee under adversarial hash collisions); scanning the $S$ raw input characters contributes a separate additive $O(S)$. Hidden constants are uniform over inputs.
+
+An independent **static top-tree** $O(n\log n)$ implementation (`src/triplet_toptree.cpp`, derivation in `notes/PROJECT_NOTES_toptree.md`) is included in the repository as a cross-check oracle and to keep the prior-art landscape transparent. Nothing in the LCT complexity proof depends on it.
+
+### 3. Proof architecture: why the bound holds without dynamic optimality
+
+Standard approaches that try to bound LCT rotations directly via global potentials or per-episode dynamic finger bounds run into $\Theta(n\log^2 n)$ potential terms (e.g. positive rank-change $\Delta_+$ or positive structure potential $G_+$ on balanced-versus-comb families) and cross-`access`/splice episode boundaries. Instead, the proof routes through **splay pattern avoidance**:
+
+1. **Non-shared `JOIN/CUT` expressions (paper §3, building on imported reductions).**
+   Non-shared expressions have three instruction types on BSTs with issued identities: an initial tree, $\mathrm{JOIN}(A,d,B)$ (root $d$ fresh, $\mathrm{keys}(A)<d<\mathrm{keys}(B)$, **no splay**, consumes $A,B$), and $\mathrm{CUT}(A,x)$ (bottom-up splay at $x$, **keep only the strict left subtree** of $x$). With size $L_I = m+q$ ($m$ issued identities, $q$ cuts) and local CUT rotation sum $P_I$, the imported reductions give a non-shared expression $I$ per input with $N \le L_I = O(N+V)$ and $X \le P_I + O(N+V)$ (Eq. (174)), where $V$ and $X$ bound residual LCT costs and the arbitrarily small coefficient inequality $V \le \delta R + c_\delta N$ (Corollary 3.5, from Eq. (85)) is available for any pre-fixed $\delta>0$. Local CUT rotations, not whole-tree `access` histories, become the single remaining quantity to bound.
+
+2. **Simulation on one fixed BST with two sentinels (paper §§4–5, full proofs in the manuscript).**
+   Non-shared CUTs splice away right subtrees, which standard splay cannot do directly. The paper simulates each CUT on **one fixed initial tree** of $t = O(m+q)$ physical keys using two sentinel keys $b<c$ sitting above the current working tree $b.\mathrm{left}$, so that instruction boundaries always satisfy
+   $$c \text{ is the full root},\qquad b=c.\mathrm{left},\qquad \text{working tree}=b.\mathrm{left}.$$
+   The core identity (Eq. (167), Lemma 5.2) turns working-tree splays into consecutive standard splays on the full tree with $O(1)$ overhead; pruning renames sentinels $(b,c)\leftarrow(v,b)$ by one splay; discarded outside material never re-enters the working tree; two explicit depth-1 repair macros handle boundary cases with 3 and 4 standard splays. Consequently the full access word $W$ (length $l = O(m+q)$, no insertions or deletions, every access a present physical key) satisfies
+   $$P \le \operatorname{rot}_{\mathrm{splay}}(W) \quad (\text{Lemma 5.8}).$$
+
+3. **The complete, unsplit word $W$ avoids one fixed permutation of length 72 (paper §6, full proof in the manuscript).**
+   Rather than deleting "bad" accesses to obtain a subsequence, the proof keeps $W$ intact and colors each access by its role into three streams:
+   - $H$ avoids `213` (preorder/search-tree monotonicity across working-tree boundaries and prunings);
+   - $L$ avoids `312645` (a stack-frame push/read lemma: a push sequence avoiding `213` has top-of-stack read sequence avoiding `312645`);
+   - $G$ is a shuffle of three non-increasing subsequences, so $\mathrm{LIS}(G) \le 3$ and $G$ avoids `1234`.
+
+   An interleaving-substitution lemma (`α[β]`) then combines tag-wise avoidance into avoidance of the single fixed pattern
+   $$\pi = (213[312645])[1234],\qquad |\pi| = 18 \times 4 = 72$$
+   **by $W$ itself** (Theorem 6.9). Repeated keys in $W$ cause no trouble because Lean's pattern definition uses `StrictMono key`.
+
+4. **Pattern-avoiding splay linearity + non-circular closing (paper §§7–8, full proofs in the manuscript).**
+   The external Lean theorem gives one constant $C_s$ (depending only on $s$) bounding rotations of standard bottom-up splay on *every* successful-access word avoiding *any* pattern of size $s$, on *every* linearly ordered type. A length-normalization lemma (Lemma 7.1, Eq. (189)) pads or extends words to length $\tau = |\mathrm{elements}(t)|$ while preserving pattern avoidance and not decreasing rotation counts, bridging the length mismatch $l$ vs. $t$. This yields $P = O(m+q)$ with a universal constant (Eq. (192)). Substituting $X \le P_I + O(N+V)$ and $L_I = O(N+V)$ into $R \le c_0'N + c_1'(V+X)$ gives $R \le c_2 N + c_3 V$ with fixed constants $c_2, c_3$; **only then** setting $\delta = 1/(2c_3)$ in $V \le \delta R + c_\delta N$ yields $R = O(N)$ (and $V = O(N)$, $X = O(N)$) without circular absorption. Combined with $T = O(N) + O(R)$ and the explicit $\Omega(n\log n)$ construction, this proves Theorem 8.4.
+
+## Trust boundary and epistemic status
+
+Table 2 and Section 10.4 of `paper.pdf` give the extended discussion. In summary, there are **three distinct trust layers**, and readers should not conflate them:
+
+| Layer | Components | Status and evidence |
+|---|---|---|
+| **1. Proved in this manuscript** | Combinatorial event-sum identity (Theorem 2.1, §2.4); fixed-tree substitution and boundary repair (§4); two-sentinel simulation and $P \le \operatorname{rot}_{\mathrm{splay}}(W)$ (§5); avoidance of the length-72 pattern by $W$ itself (§6); length normalization (Lemma 7.1, §7.4); non-circular closing algebra and $\Omega(n\log n)$ lower bound (§8). | **Full mathematical proofs are written out in the paper**, expanding ASTRA §§95–97 and §§106–108. They are **not** formalized in Lean. Supporting finite pointer identities and combinatorial primitives are checked by a runnable Python script (`verification/check_proof_primitives.py`). |
+| **2. Imported LCT-side propositions** | Imported Propositions **3.1** (closed non-rotation budgets `K`, `sum B_u`, external `DfnSplay`, path-parent quantity `H`, `Q=O(K+H)`, `Z<=Q`, `T=O(N)+O(R)`), **3.2** (Eq. (18)), **3.3** (Eq. (25)), **3.4** (Eq. (85)), **3.8** (Eq. (174) encoding of `X` into a non-shared expression; Corollary 3.5 derives `V <= δR + c_δ N`). | **Assumed as inputs**, quoted from the research notes `notes/PROJECT_NOTES.md` and `notes/PROJECT_NOTES_ASTRA.md` with exact quantifiers, constant-fixing order, and line numbers in paper §3. Produced in an AI-assisted research process; **not Lean-formalized, not human-peer-reviewed, and not re-proved from scratch here**. If an imported proof were flawed, the theorem would depend on repairing it. |
+| **3. External Lean splay linearity theorem** | `Cslib.DataStructure.SplayTree.exists_splaySeqRotations_le_of_avoidsPattern` from `cslib-frontier` (`PatternLinear.lean`), stated verbatim with all binders in paper §7.1. Upstream provenance: adapted from Renfei Zhou's `orbitingflea/dynamically-suboptimal` and explicitly labeled upstream **"unrefereed AI-generated Lean 4 formalization"**. Upstream PR #12383 has automated non-author checks, which are **not** human peer review. | **Locally rebuilt from source** with official Lean `4.37.0` (commit `8ace68f1…`, 4,349 jobs, exit code 0). Audits performed locally: `#print axioms` yields only `[propext, Classical.choice, Quot.sound]`; exact statement-type `example` elaborations pass; transitive closure (54 `CslibFrontier` + 5 `Cslib` files) has 0 forbidden tokens (`sorry`, `axiom`, `admit`, `native_decide`, `unsafe`, etc.) and **54/54 GitHub blob SHA-1 matches**; differential test against an independent pointer-based Python splay: **14,634 splays, 31,466 rotations, 0 mismatches**. Remaining trust-base notes: mathlib `.olean`s came from the official binary cache (not built from source here), and `lake comparator`'s Linux `bubblewrap` sandbox was not run on Windows. Full logs in `verification/VERIFIED_OUTPUTS.md`. |
+
+**Model-fidelity and conjecture boundary.**
+- Kernel verification checks Lean's formal statement, not its informal interpretation. We inspected Lean's definitions (`focusSearch` fallback on absent keys—avoided here by the membership hypothesis `∀ x ∈ xs, x ∈ elements t`; strict BST `Ordered`; `elements` as a `Finset`; `splayUp` bottom-up pairing with rotation count equal to initial path depth) and backed model fidelity with the differential test above. Connecting pointer LCT auxiliary trees to Lean's functional `BinaryTree` by a machine-checked simulation is **not** done here; the paper's simulation bridge (Layers 1) is a mathematical proof.
+- **No dynamic optimality** and **no BST dynamic finger conjecture for LCT auxiliary trees** are assumed anywhere. Cole's dynamic finger theorem (Cole 2000) is used (inside Imported Proposition 3.1) **only** for the external `DfnSplay` tree doing standard splay insertions and queries.
+- Correctness tests (including large random and structured instances up to $n = 262{,}144$) validate the *implementation's output* and runtime behavior on samples; they are **not** evidence used in place of the asymptotic proof.
+
+## Repository contents
+
+| Path | Contents |
+|---|---|
+| [`paper.pdf`](paper.pdf), [`paper/`](paper/main.tex) | The 67-page informal preprint (Sections 1–10 in `paper/sec1.tex`–`paper/sec10.tex`, bibliography `paper/references.bib`). Root `paper.pdf` is the tracked PDF. |
+| [`src/final_triplet.cpp`](src/final_triplet.cpp) | Authoritative LCT algorithm v3 (C++17). The theorem analyzes its **default** execution. |
+| [`src/triplet_agg.py`](src/triplet_agg.py) | Standard-library-only Python mirror of the same specification (reads two Newick trees from stdin). |
+| [`src/triplet_toptree.cpp`](src/triplet_toptree.cpp) | Independent static top-tree $O(n\log n)$ implementation, used only as a cross-check oracle. |
+| [`tests/run_correctness.py`](tests/run_correctness.py) | SHA-256 source integrity check, $O(n^3)$ brute-force comparison, three-way cross-check, built-in invariant flags, and `--large` tests. |
+| [`verification/`](verification/README.md) | Lean rebuild/axiom/statement/closure scripts (`VerifyAxioms.lean`, `audit_lean_closure.py`), pointer-splay differential tester (`check_splay_diff.py`), finite proof-primitive checker (`check_proof_primitives.py`), driver (`run_lean_verification.sh`), and recorded outputs. |
+| [`notes/`](notes/README.md) | Original Chinese research logs (`PROJECT_NOTES.md`, `PROJECT_NOTES_ASTRA.md`, `PROJECT_NOTES_toptree.md`, archived `PROJECT_NOTES_TRASH.md`) with a reading guide separating live proof steps from superseded branches, plus provenance and checksum records. |
+| [`build_paper.py`](build_paper.py) | Rebuilds `paper.pdf` from `paper/*.tex` and `references.bib`. |
+| [`LICENSE`](LICENSE) | Apache License 2.0. |
+
+## Quick start
+
+### Input, output, and compiling
+
+Each program reads **two rooted binary Newick trees** sequentially from standard input, each ending with `;`, on the same set of leaf labels:
+- Leaf labels are arbitrary nonempty strings excluding whitespace and `( ) , : ;`, matched by exact string equality.
+- Whitespace is skipped between tokens; optional internal-node labels and `:branch-length` values after `)` or after a leaf label are skipped.
+- Internal nodes must be binary (each `)` combines two subtrees). On mismatched leaf sets, missing labels, or a leaf mapping to an internal node, the C++ program aborts on stderr with exit code `2`.
+- Output is a single integer, the common-triplet count $C(T_1,T_2)$ ($0$ if $n<3$). Diagnostics go to stderr unless `--quiet` is passed.
+
+**Use the default invocation (no mode flags)** when testing the algorithm proved here: default mode includes the early-stopping `access` analyzed in the paper.
 
 ```bash
-# 编译 LCT v3（C++17）
+# Compile LCT v3 (C++17)
 g++ -O2 -std=gnu++17 src/final_triplet.cpp -o final_triplet
 
-# 运行示例（已实测输出 4 和 0）
+# Two verified examples (outputs 4 and 0)
 printf '((a,b),(c,d));\n((a,b),(c,d));\n' | ./final_triplet --quiet    # -> 4
 printf '((a,b),(c,d));\n((a,c),(b,d));\n' | ./final_triplet --quiet    # -> 0
 
-# Python 语义镜像（只用标准库，同样从 stdin 读两棵 Newick）
+# Python mirror (standard library only)
 printf '((a,b),(c,d));\n((a,c),(b,d));\n' | python src/triplet_agg.py  # -> 0
 
-# 独立静态 top tree（仅作正确性 oracle；文件内用了 assert 但未 include <cassert>，故加 -include cassert）
+# Static top-tree oracle (-include cassert is needed because the unmodified file uses assert without <cassert>)
 g++ -O2 -std=gnu++17 -include cassert src/triplet_toptree.cpp -o triplet_toptree
 printf '((a,b),(c,d));\n((a,b),(c,d));\n' | ./triplet_toptree           # -> 4
 ```
 
-`final_triplet.cpp` 常用内置校验 flag（**不改变算法语义，只增加自检**）：
-- `--quiet`：不输出 stderr 诊断；
-- `--ref`：额外跑逐事件朴素参考公式，打印 `ref=... decorDiff=...`，不一致时返回码 `3`；
-- `--check` / `--check2`：检查压缩边长度闭包不变量 / 逐事件单重计数聚合不变量；
-- （源码里另有 `--nostop`、`--oldproj`、`--ppstop`、`--trace` 等调试/消融 flag，其中 `--nostop` 会关掉被分析的 early-stopping access，**不是**本文证明的默认算法流程。）
+Built-in verification flags of `final_triplet.cpp` (add self-checks only; they do not change algorithm semantics):
+- `--quiet`: suppress stderr diagnostics.
+- `--ref`: also compute the naive per-event reference formula, print `ref=... decorDiff=...`, and exit with code `3` on disagreement.
+- `--check`: assert compressed-edge length (`elen`) invariants.
+- `--check2`: assert single-count aggregate invariants after every event.
 
-### 跑正确性测试与证明基元检查
+Debug/A/B flags present in the source (`--nostop`, `--oldproj`, `--ppstop`, `--trace`) change or instrument the execution path; in particular `--nostop` disables the early-stopping access and is **not** the algorithm variant analyzed in the paper.
 
-只需 Python 3、标准库和 `g++`（测试脚本在系统临时目录编译，不在仓库内留 `.exe`）：
+### Running tests and proof-primitive checks
+
+Requires Python 3 (standard library only) and `g++`. C++ binaries are compiled into a temporary directory that is deleted on exit.
 
 ```bash
-# 严格核对 3 个源码 SHA-256 + 500 组精确暴力对拍 + 130 组三方对拍 + --ref/--check/--check2 自检
+# Source SHA-256 check + 500 exact brute-force pairs + 130 three-way pairs + built-in invariant flags
 python tests/run_correctness.py
 
-# 额外跑 n=131072 与 n=262144 的 LCT C++ vs 静态 Top Tree 大规模精确对拍
+# Also run exact LCT C++ vs static Top Tree cross-checks at n = 131,072 and n = 262,144
 python tests/run_correctness.py --large
 
-# 有限指针恒等式与组合基元检查（无需 Lean，约 3 秒；种子 20261228）
+# Finite pointer identities and combinatorial lemma checks (no Lean needed, ~3 seconds, seed 20261228)
 python verification/check_proof_primitives.py
 ```
 
-本机最近一次 `--large` 结果（原样日志见 [`verification/VERIFIED_OUTPUTS.md`](verification/VERIFIED_OUTPUTS.md) §7）：源码哈希全 `[OK]`；精确暴力 **500/500**；LCT C++ / LCT Python / Top Tree 三方对拍 **130/130**；`--ref` **40/40**、`--check/--check2` **30/30**（0 内部不变量失败）；大规模至 $n=262{,}144$ 四组精确整数完全一致。上述实测只用于正确性验证，**不**作为渐近复杂度证明依据。
+Recorded runs on this machine (`verification/VERIFIED_OUTPUTS.md`, Sections 7–8): 500/500 exact brute-force pairs matched, 130/130 three-way cross-checks (LCT C++, LCT Python, static top tree) matched, `--ref` passed 40/40 and `--check/--check2` passed 30/30 with zero invariant failures, and all four large cross-check pairs up to $n = 262{,}144$ matched exactly. `check_proof_primitives.py` reports `ALL PROOF-PRIMITIVE CHECKS PASSED (0 failures)`.
 
-### 重新编译论文 PDF
+### Rebuilding `paper.pdf`
 
-需要 LaTeX 发行版（MiKTeX 或 TeX Live，含 `pdflatex` 与 `bibtex`）：
+Requires a LaTeX distribution with `pdflatex` and `bibtex` (MiKTeX or TeX Live):
 
 ```bash
 python build_paper.py
 ```
 
-该脚本先检查 `paper/*.tex` 纯 ASCII、`\label` 无重复、`\cite` 键都在 `paper/references.bib` 中，然后在 `paper/` 内执行 `pdflatex → bibtex → pdflatex → pdflatex`，检查无未定义引用/文献/编译错误后，把 `paper/main.pdf` 复制为根目录 `paper.pdf`（仓库跟踪的正式 PDF 是根目录的 `paper.pdf`）。也可手动在 `paper/` 下依次运行上述四条命令。
+`build_paper.py` checks `paper/*.tex` for non-ASCII characters, duplicate labels, and missing bibliography keys, runs `pdflatex → bibtex → pdflatex → pdflatex` inside `paper/`, fails on undefined references/citations or LaTeX errors, and copies `paper/main.pdf` to the root `paper.pdf`.
 
-### 以后由作者本人发布到 GitHub（助手未执行推送）
+### Rerunning the Lean verification
 
-本仓库已完成本地提交（提交身份仅用单条命令参数指定为 `PokomoDD <362578435+PokomoDD@users.noreply.github.com>`，**未修改任何全局或仓库 git config 文件**）。如果之后你想推到自己的 GitHub（建议先确认 `paper/main.tex` 中 `\author` 的占位 `PokomoDD` 是否要换成正式署名/单位，以及是否与你在推进的更正式项目冲突）：
+Lean toolchains, mathlib `.olean` caches, and `.lake` build directories are intentionally **not** committed to this repository.
 
-```bash
-# 方式 A：已安装并登录 GitHub CLI（gh auth login），一条命令建远程仓库并推送当前 main
-gh repo create PokomoDD/lct-triplet-bound --public --source=. --remote=origin --push
-
-# 方式 B：你先在 GitHub 网页建好空仓库，再手动关联并推送
-# git remote add origin https://github.com/PokomoDD/lct-triplet-bound.git
-# git push -u origin main
-```
-
-如果之后还想修改提交署名（只影响本仓库以后的新提交）：
+On an existing `cslib-frontier` checkout at commit `f0eaf35eb76b91b54f5f62da8358e3f423a724d5` with its 10 `lake-manifest.json` dependencies at their pinned revisions and mathlib `.olean` files present, using official Lean `4.37.0` (Git Bash on Windows or Bash on Linux):
 
 ```bash
-git config user.name "你想要的署名"
-git config user.email "你的邮箱或 GitHub noreply 邮箱"
-```
+export CSLF_ROOT=/path/to/cslib-frontier-checkout
+export LEAN_BIN_DIR=/path/to/lean-4.37.0/bin   # or put lean and lake on PATH
 
----
+# Offline by default (builds target from source if needed, checks axioms & types,
+# runs pointer-splay differential test, scans closure & forbidden tokens):
+bash verification/run_lean_verification.sh
 
-## English Overview
-
-### 1. Scope and non-claims
-
-We study one specific algorithm (v3, `src/final_triplet.cpp`) for counting common rooted triplets between two rooted binary phylogenetic trees $T_1, T_2$ on the same $n$ leaf labels:
-- heavy/light decomposition on $T_1$ (`heavy` = child with larger leaf count, ties to the left child);
-- batched insertion of light-subtree leaves ($B_u$, $|B_u| = k_u \le h_u = |H_u|$) in ascending $T_2$ depth-first order into a link-cut tree (LCT) maintaining the compressed virtual tree of the active leaves in $T_2$;
-- an external standard splay tree (`DfnSplay`) maintaining active nodes in $T_2$ dfn order for predecessor/successor queries and standard splay insertions.
-
-The program outputs the common-triplet count $C(T_1,T_2)$ (equivalently $A(T_1,T_2)$). For binary trees the rooted triplet distance is
-$$d_{\mathrm{trip}}(T_1,T_2) = \binom{n}{3} - C(T_1,T_2).$$
-
-We prove that, **relative to the explicitly imported LCT-side propositions and the quoted external Lean splay theorem stated below**, the worst-case running time of **this LCT algorithm** over all rooted binary tree shapes and leaf-label permutations is $\Theta(n\log n)$.
-
-We explicitly do **not** claim:
-- the first $O(n\log n)$ algorithm for triplet counting / triplet distance (HDT and related single-log methods existed, and quartet single-log methods predated them; see `tab:prior-art` / Table 1 of the paper and references `[BrodalEtAl2013SODA, BrodalFagerbergPedersen2004, SandEtAl2013Biology, SandEtAl2013BMC, AlstrupEtAl2005TopTrees]`);
-- dynamic optimality of splay, or the BST dynamic finger conjecture for LCT auxiliary trees (Cole's dynamic finger theorem is used **only** for the external `DfnSplay` tree performing standard splay insertions/queries);
-- a full Lean formalization of the theorem, or human peer review of the AI-generated research notes and of the external formalization.
-
-**Cost model.** Pointer/node model ($O(1)$ pointer field read/write, comparison, node allocation from object pools, single rotation); hash tables for leaf-label lookup assumed **expected/amortized $O(1)$** (no worst-case guarantee under adversarial hash collisions); scanning the $S$ input characters of the two Newick strings adds a separate $O(S)$ term. Worst case $T_{\max}(n)$ maximizes over input tree shapes and leaf-label assignments, with constants independent of $n$ and the input.
-
-### 2. Trust boundary and epistemic map (the most important table in this README)
-
-| Component | Status | Where | What was independently checked |
-|---|---|---|---|
-| Combinatorial identity $C(T_1,T_2)=\sum_{u\text{ internal}} E_{\text{event}}(H_u,B_u)$ | Proved in full in this paper | Thm. 2.1 (`sec2.tex`) | Also cross-checked against naive $O(n^3)$ brute force and built-in `--ref` |
-| Closed non-rotation / external-splay / path-parent budgets (`K`, `sum B_u`, `DfnSplay`, `H`, `Q`, `Z`); `T = O(N) + O(R)` | **Imported Proposition 3.1** from research notes | `sec3.tex` (`imp:basic-budgets`); `PROJECT_NOTES.md` §§2.3, 4.1–5 | Summarized in notes and paper; **not** Lean-formalized, **not** human-refereed, not re-proved here |
-| First-touch / path-union inequality (18), reduction `R <= c_0' N + c_1'(V+X)`, `V <= δR + c_δ N` for arbitrary pre-fixed `δ > 0` (from Eq. (85)), and encoding of residual `X` into a non-shared `JOIN/CUT` expression (`N <= L_I = O(N+V)`, `X <= P_I + O(N+V)`, Eq. (174)) | **Imported Propositions 3.2, 3.3, 3.4, 3.8** from ASTRA notes | `sec3.tex` (`imp:eq18`, `imp:eq25`, `imp:eq85`, `imp:eq174`); `PROJECT_NOTES_ASTRA.md` §§10, 12, 34, 45, 89, 99, 101, 108 | Exact quantifier and constant-fixing order stated in `sec3.tex`; **not** Lean-formalized, **not** human-refereed |
-| Substitution lemma, boundary repair, interface, two-sentinel invariants, Eq. (167) (`full CUT rotations = P + q`), skip-`b` counterexample, prune rename `(b,c)<-(v,b)`, outside-material non-reentry, repair macros A & B, simulation correctness, `P <= rot_splay(W)` with `t,l = O(m+q)` | **Proved in full in this paper**, expanding ASTRA §§95–97 and §107 | Sections 4–5 (`sec4.tex`, `sec5.tex`) | Finite pointer identities verified by `verification/check_proof_primitives.py` (2,224/2,224 for (167), 2,036/2,036 for prune, 1,000/1,000 for each repair macro, plus explicit trees with gap markers during preparation) |
-| Pattern avoidance of the **full unsplit access word `W` itself** (no access deletion, no re-ranking): `H` avoids `213`, `L` avoids `312645`, `LIS(G) <= 3`, interleaving substitution `alpha[beta]`, giving avoidance of fixed `π = (213[312645])[1234]` of length 72 | **Proved in full in this paper**, following ASTRA §107 | Section 6 (`sec6.tex`) | Finite six-frame stack check (`|push Av(213)|=132`, 719 composite reads, unique missing `312645`) and exhaustive 74,088 interleavings of small patterns + repeated-key tests + positive control in `check_proof_primitives.py` |
-| Linearity of standard bottom-up splay on pattern-avoiding successful-access words of length `τ` (allows repeated keys in word, word length = distinct key count `τ`; single constant `C_s` uniform over all patterns `π` of size `s` and all linear orders `α`) | **External theorem quoted from `cslib-frontier`** (`Cslib.DataStructure.SplayTree.exists_splaySeqRotations_le_of_avoidsPattern`) | Section 7 (`sec7.tex`), exact statement transcribed verbatim | **Local source rebuild** with official Lean 4.37.0 (commit `8ace68f1...`, `4349 jobs`, `BUILD_EXIT=0`); `#print axioms` = `[propext, Classical.choice, Quot.sound]` only; `example ... exact` statement-type checks; closure of 54 `CslibFrontier` + 5 `Cslib` files has 0 `sorry`/`axiom`/`admit`/`native_decide`/`unsafe`/`implemented_by`/`extern` tokens and **54/54 GitHub blob SHA-1 match**; differential test vs independent Python pointer splay: 14,634 splays, 31,466 rotations, **0 mismatches** |
-| Length normalization (`l < τ` or `l > τ` padding into words of length `τ` without changing pattern avoidance or decreasing rotation counts), giving Eq. (189) `rot(W) <= C_s max{t,l}` | Proved in full in this paper | Section 7.4 (`lem:length-norm`) | Uses substitution lemma (`lem:subst`) and injectivity-preserving tree copy; pure mathematical proof |
-| Non-circular closing constants (`δ = 1/(2 c_3)` fixed **after** `c_2, c_3` from `R <= c_2 N + c_3 V`) giving `R = O(N)`, `V = O(N)`, `X = O(N)`; constructive `Ω(n log n)` lower bound (`(n/8) log_2 n` forced light-leaf insertions) giving `T_max(n) = Θ(n log n)` (Eq. (194)) | Proved in full in this paper (given the imported propositions and external Lean theorem above) | Section 8 (`sec8.tex`, `thm:theta`) | Algebra and quantifier order checked explicitly; lower-bound construction stated geometrically |
-
-**Provenance and review status of the external Lean theorem (stated without upgrading):**
-- Originates in Renfei Zhou's repository `orbitingflea/dynamically-suboptimal` (commit `cec89367d5137bf8334b522171bdb377db2ac8cf`, 2026-12-07, Apache 2.0), adapted into `cslib-frontier` (`CslibFrontier/DataStructure/SplayTree/PatternLinear.lean`, checkout commit `f0eaf35eb76b91b54f5f62da8358e3f423a724d5`, header `Copyright (c) 2026 Renfei Zhou`).
-- Upstream manual (`manual/sources.md`, anchor `zhou2026dynamicallysuboptimal`) labels it verbatim: **"unrefereed AI-generated Lean 4 formalization"**.
-- Upstream PR #12383 contains **automated non-author review checks**, which we explicitly distinguish from human peer review.
-- Kernel verification establishes that the formal statement follows from Lean's logic with only `propext`, `Classical.choice`, `Quot.sound`. It does **not** by itself prove that (a) the formal definitions match every informal convention, or (b) Lean's functional `BinaryTree` splay refines pointer LCT auxiliary splay trees by a machine-checked simulation proof. For (a) we inspected the source definitions (`focusSearch` fallback behavior, `Ordered` strict BST, `elements` `Finset`, `AvoidsListPattern`/`ContainsListPattern` with `StrictMono time` and `StrictMono key`) and ran the 14,634-splay differential test; for (b) the bridge from pointer splays to local bottom-up splays is the paper's mathematical proof in Sections 4–5.
-- Practical trust base caveats recorded honestly: mathlib `.olean` artifacts were fetched from the official `cache.mathlib.org` binary cache for the pinned mathlib commit rather than compiling all of mathlib from source; `lake comparator`'s Linux `bubblewrap` sandbox was **not** run on this Windows machine; forbidden-keyword scanning is token-based and complemented by the authoritative `#print axioms` audit. See `sec7.tex` §7.3 and `sec10.tex` §10.4 (`sec:limitations`).
-
-### 3. Human and AI contributions (exact model names, verbatim author statements)
-
-Full details and verbatim Chinese quotes: [`notes/PROVENANCE_AND_CONTRIBUTIONS.md`](notes/PROVENANCE_AND_CONTRIBUTIONS.md) and appended Section 9 of [`notes/PROJECT_NOTES.md`](notes/PROJECT_NOTES.md).
-
-Author's first attribution statement (2026-12-28, verbatim):
-
-> 具体的贡献：全程由我（用户）与AI讨论实现，早期PROJECT_NOTE（更名为PROJECT_NOTE_TRASH）是deepseek v4.1 flash 1017（大部分）和flash 1214、minimax M4（偶尔帮忙打下手）、以及一部分kimi K3.1 pro的成果。现PROJECT_NOTE是精简了之后，kimi K3.1 pro和kimi K3.2 Flash（如果这几天你也写了的话）的成果。最重要的那个PROJECT_NOTE_ASTRA是GPT 6.3-Astra的成果。
-
-Author's follow-up on the same day (verbatim), resolving the parenthetical and requesting entry into `PROJECT_NOTE`:
-
-> 继续，你这些工作也是归于kimi K3.2 flash且需要写进PROJECT_NOTE的
-
-Summary of confirmed attribution:
-- **Algorithm concept and overall research direction:** the human author (proposed the LCT approach; never claimed first single-log triplet distance/counting).
-- **Early `PROJECT_NOTE` (now `notes/PROJECT_NOTES_TRASH.md`):** mostly **`deepseek v4.1 flash 1017`**, also **`flash 1214`**, occasional supporting help by **`minimax M4`**, and part by **`kimi K3.1 pro`**.
-- **Condensed `PROJECT_NOTES.md` (lines 1–286):** **`kimi K3.1 pro`** and **`kimi K3.2 Flash`** (confirmed unconditionally by the follow-up quote above). The attribution confirmation was appended as Section 9 of `PROJECT_NOTES.md` (identical attribution text appended to the workspace original and to this repository's copy; lines 1–286 are unchanged). This public repository copy later received one additional redaction footnote at the end of Section 9 documenting the path redactions in Section 6.
-- **`notes/PROJECT_NOTES_ASTRA.md` (4,791 lines, Sections 1–108, final reduction to non-shared expressions and the length-72 forbidden pattern):** **`GPT 6.3-Astra`**. Contains no local filesystem paths and is kept **byte-identical** to the workspace original (never edited). (`PROJECT_NOTES_TRASH.md` in this public copy has local disk paths redacted in-line; see Section 6.)
-- **2026-12-28 Qoder Desktop session** (manuscript writing and full proof expansion of Sections 4–8, external Lean theorem local source rebuild and audits, bibliography verification, correctness and primitive test scripts, PDF build, local Git repository setup, and this provenance documentation): attributed explicitly by the human author to **`kimi K3.2 Flash`**, working under the human author's direction and task instructions.
-- **Algorithm implementations (`src/final_triplet.cpp`, `src/triplet_agg.py`, `src/triplet_toptree.cpp`):** implemented jointly by the human author and AI coding assistants under the human author's concept (author notes the top-tree implementation was also produced with AI assistance); `src/final_triplet.cpp` includes the one authorized `DfnSplay` insertion repair documented in `PROJECT_NOTES.md` §3.1.
-- **External Lean splay linearity theorem:** Renfei Zhou's AI-generated Lean 4 formalization (`orbitingflea/dynamically-suboptimal`), adapted by `cslib-frontier` — **not** written by `GPT 6.3-Astra` inside ASTRA (ASTRA quoted it externally).
-
-### 4. Repository map
-
-```text
-lct-triplet-bound/
-├── README.md                     # This file (Chinese quickstart + full English reference)
-├── LICENSE                       # Apache-2.0
-├── .gitignore                    # Ignores LaTeX intermediates, *.exe, __pycache__, splay_cases.txt
-├── .gitattributes                # Keeps src/ and original notes/ line endings untouched so SHA-256s hold everywhere
-├── paper.pdf                     # Compiled informal preprint (canonical PDF, tracked in Git)
-├── build_paper.py                # Pre-checks + pdflatex/bibtex/pdflatex×2 + copies paper/main.pdf -> paper.pdf
-├── paper/
-│   ├── main.tex                  # Preamble, macros, theorem environments, abstract, \input{sec1..10}
-│   ├── sec1.tex ... sec10.tex    # Ten sections (pure ASCII LaTeX sources)
-│   └── references.bib            # Verified bibliography entries (DOIs/venues checked against live APIs)
-├── src/                          # Algorithm sources (code/semantics unchanged; 1 comment path redacted in final_triplet.cpp)
-│   ├── final_triplet.cpp         # LCT v3 algorithm (C++17)
-│   ├── triplet_agg.py            # Python mirror of the same specification (stdlib only)
-│   └── triplet_toptree.cpp       # Independent static top-tree O(n log n) oracle (C++17; compile with -include cassert)
-├── tests/
-│   └── run_correctness.py        # SHA-256 check + brute force + 3-way cross-check + --ref/--check/--check2 (+ --large)
-├── verification/                 # Local verification of the external Lean theorem and proof primitives
-│   ├── README.md                 # Full from-scratch Lean reproduction instructions and epistemic caveats
-│   ├── VERIFIED_OUTPUTS.md       # Verbatim stdout logs recorded on this machine
-│   ├── VerifyAxioms.lean         # #print axioms, exact statement-type `example` checks, #eval cases
-│   ├── check_splay_diff.py       # Independent Python pointer splay for differential testing
-│   ├── audit_lean_closure.py     # Transitive import closure, forbidden tokens, GitHub blob SHA-1 check
-│   ├── check_proof_primitives.py # Pure-Python checks of (167), prune, repairs, stack lemma, substitution, LIS(G)
-│   └── run_lean_verification.sh  # One-command driver on an existing cslib-frontier checkout
-└── notes/                        # Research notes and reading/provenance guides
-    ├── README.md                 # Guide to live vs superseded branches in the ASTRA log
-    ├── PROVENANCE_AND_CONTRIBUTIONS.md  # Verbatim Chinese author quotes, model attribution, SHA-256s
-    ├── PROJECT_NOTES.md          # Condensed spec (lines 1–286 unchanged + §9 attribution and redaction note)
-    ├── PROJECT_NOTES_ASTRA.md    # Main 4,791-line proof log by GPT 6.3-Astra (byte-identical to original)
-    ├── PROJECT_NOTES_toptree.md  # Static top-tree derivation notes (byte-identical to original)
-    └── PROJECT_NOTES_TRASH.md    # Archived early PROJECT_NOTE (12 local disk paths redacted in-line; line numbers unchanged)
-```
-
-### 5. Reproducing the Lean verification
-
-We intentionally do **not** commit multi-gigabyte Lean toolchains, mathlib `.olean` caches, or `.lake` build directories.
-
-**Quick checks without Lean installed:**
-```bash
-python verification/check_proof_primitives.py
-python verification/audit_lean_closure.py --help   # see flags for running against a local checkout
-```
-
-**Full Lean checks on an existing checkout** of `cslib-frontier` at commit `f0eaf35eb76b91b54f5f62da8358e3f423a724d5` (with its 10 `lake-manifest.json` dependencies checked out at exact revisions and mathlib `.olean` cache present), using official Lean `4.37.0` (from Git Bash on Windows, or Bash on Linux):
-
-```bash
-export CSLF_ROOT=/path/to/cslf-src
-export LEAN_BIN_DIR=/path/to/lean-4.37.0-windows/bin   # directory containing lean/lake (or put them on PATH)
-# Default runs offline; optional CHECK_GITHUB=1 also queries the GitHub tree API once
-# to verify the 54 CslibFrontier GitHub blob SHA-1s:
+# Optional: also query GitHub's tree API once to verify 54/54 blob SHA-1s:
 CHECK_GITHUB=1 bash verification/run_lean_verification.sh
 ```
 
-For **building the checkout from scratch** (installing `leanprover/lean4:v4.37.0` via `elan`, cloning `cslib-frontier` and pinned dependencies without touching global git config, fetching mathlib cache from `cache.mathlib.org`, building `PatternLinear` locally with `lake --no-cache -K enableArtifactCache=false build +CslibFrontier.DataStructure.SplayTree.PatternLinear:olean`), follow Step A–Step D in [`verification/README.md`](verification/README.md). Note that `verification/run_lean_verification.sh` defaults subprocess `GIT_CONFIG_GLOBAL` to `/dev/null` when invoking `git` and never edits git config files.
+For step-by-step from-scratch setup (installing `leanprover/lean4:v4.37.0` via `elan`, checking out the pinned commit and all 10 dependencies at exact revisions, fetching mathlib's official `.olean` cache, and compiling `PatternLinear` locally from source), follow **Steps A–D** in [`verification/README.md`](verification/README.md).
 
-### 6. Integrity hashes (SHA-256)
+## Human and AI contributions
 
-**Privacy redaction on this public copy (line numbers and code semantics unchanged).** All local absolute filesystem paths have been redacted **in-line** (no line added or removed in source files or research notes, so every line number cited in the paper is unchanged):
-- `src/final_triplet.cpp`: only comment line 1048 had a local compiler path replaced by plain `g++`; all executable code and semantics are identical to the workspace original. `tests/run_correctness.py` asserts the **published** file's SHA-256 on startup (`--skip-hash` exists but was never used).
-- `notes/PROJECT_NOTES_TRASH.md`: 12 lines had local disk paths replaced in-line by `<REDACTED_LOCAL_PATH>`; line count (4,020 LFs) and all line numbers are unchanged.
-- `notes/PROJECT_NOTES.md`: original lines 1–286 are unchanged; Section 9 holds the author-requested attribution confirmation (also appended to the workspace original) plus a public-copy redaction footnote at the end.
-- `notes/PROJECT_NOTES_ASTRA.md` and `notes/PROJECT_NOTES_toptree.md`: contain no local filesystem paths and are **byte-identical** to the workspace originals (SHA-256s unchanged below).
-- `src/triplet_agg.py` and `src/triplet_toptree.cpp` are also **byte-identical** to the workspace originals.
+This project was carried out jointly by the human author and AI systems. Model names below are recorded **exactly as stated by the author**; verbatim author statements are archived in [`notes/PROVENANCE_AND_CONTRIBUTIONS.md`](notes/PROVENANCE_AND_CONTRIBUTIONS.md) and in Section 9 of [`notes/PROJECT_NOTES.md`](notes/PROJECT_NOTES.md) (kept there as provenance archives rather than reproduced on this page).
 
-Workspace originals were left unredacted (except for the append-only Section 9 attribution text in workspace `PROJECT_NOTES.md`).
+| Part of the work | Attributed contributors / tools |
+|---|---|
+| LCT algorithm concept, overall direction, and continuous discussion of mathematics and implementation | The human author (`PokomoDD`), working and discussing throughout with AI systems. |
+| Early research note (`notes/PROJECT_NOTES_TRASH.md`) | Mostly `deepseek v4.1 flash 1017`; also `flash 1214`, occasional supporting help from `minimax M4`, and part by `kimi K3.1 pro`. |
+| Condensed specification (`notes/PROJECT_NOTES.md`, lines 1–286) | `kimi K3.1 pro` and `kimi K3.2 Flash` (attribution confirmed by the author on 2026-12-28 and recorded in Section 9). |
+| Main proof log (`notes/PROJECT_NOTES_ASTRA.md`, 4,791 lines, including the final non-shared expression reduction, length-72 pattern, and closing argument) | `GPT 6.3-Astra`. |
+| Algorithm implementations (`src/final_triplet.cpp`, `src/triplet_agg.py`, `src/triplet_toptree.cpp`) | Written by AI coding tools under the human author's algorithm concept and direction. `src/final_triplet.cpp` includes the `DfnSplay` standard-splay-insertion fix documented in `notes/PROJECT_NOTES.md` §3.1. |
+| Manuscript preparation and proof expansion (paper §§1–10, Sections 4–8 full write-ups), local Lean source rebuild and audits, verification and test scripts, PDF and repository setup (2026-12-28) | `kimi K3.2 Flash`, directed by the human author and explicitly attributed to `kimi K3.2 Flash` by the author. |
+| External splay pattern-avoidance linearity theorem (Lean 4) | Renfei Zhou's AI-generated Lean 4 formalization in `orbitingflea/dynamically-suboptimal` (commit `cec89367d5137bf8334b522171bdb377db2ac8cf`), adapted into `cslib-frontier` (`PatternLinear.lean`, copyright header `2026 Renfei Zhou`, Apache 2.0). Quoted externally by the research notes, not derived inside them. |
 
-**Current SHA-256 of the published repository files:**
+## Integrity checksums and local-path redaction
+
+For privacy on this public repository, local absolute filesystem paths are redacted **in-line** in the published copies: 12 lines of `notes/PROJECT_NOTES_TRASH.md` replace local disk paths with `<REDACTED_LOCAL_PATH>`, comment line 1048 of `src/final_triplet.cpp` writes plain `g++` in place of a local compiler path, and one recorded toolchain directory in `verification/VERIFIED_OUTPUTS.md` is replaced by `<REDACTED_LOCAL_TOOLCHAIN_DIR>`. No line is added or removed in any source file or research note, so every line number cited in the paper remains exact, and no executable code or semantics changed. `notes/PROJECT_NOTES_ASTRA.md`, `notes/PROJECT_NOTES_toptree.md`, `src/triplet_agg.py`, and `src/triplet_toptree.cpp` are byte-identical to the research originals.
+
+`tests/run_correctness.py` asserts the published source hashes below at startup. Pre-redaction original hashes for cross-checking are listed in [`notes/PROVENANCE_AND_CONTRIBUTIONS.md`](notes/PROVENANCE_AND_CONTRIBUTIONS.md) §4.
+
+<details>
+<summary>SHA-256 checksums of published files (click to expand)</summary>
 
 ```text
 701d67f2c50d73bf24b089704e81f88c53807329ff85bc547171e668498df7f4  src/final_triplet.cpp
@@ -244,35 +222,23 @@ df1d073381a66cd91cd8b27309ebcfc82f5ad0b45b0da5d37f3a8349ecdba964  notes/PROJECT_
 bc8eb29966b75c1853cf587156501b2ffa90b3bd5f9a3e760c340c361a740509  notes/PROJECT_NOTES_toptree.md
 e2d6317b0ee3ba2ce0ffd5f5f0d822857b2279d521e26b73d6778ddd59f86190  notes/PROJECT_NOTES_TRASH.md
 ```
+</details>
 
-**Pre-redaction / original reference hashes** (so a reader with access to the original workspace files can cross-check what was redacted):
-- Original `src/final_triplet.cpp` (before redacting the comment path): `2c3d0f6ee0e39c73aa95422a4a40d7b128328a81be12d64f4950fedaf0ce1bd7`
-- Original `notes/PROJECT_NOTES_TRASH.md` (before redacting the 12 path lines): `40f8a09102961eaab7f4f070a4cab3e75c9a4eee7cb80c24083599f982863c29`
-- Original `notes/PROJECT_NOTES.md` before Section 9: `c6a3994416e9b2d85aea65a10344376cea737c6ef4a25d7f87a0040f6df3169b` (after Section 9 attribution, before public redaction footnote: `d3c56f5e8ea9a61754fdd9d24d0007e7a8ab810530ffae9501c30a86164f814f`)
+## Citation and license
 
-### 7. What would be needed for a formal peer-reviewed publication
-
-Stated explicitly in Section 10.4 of the paper:
-1. Independent human expert refereeing of the imported LCT-side propositions (Imported Propositions 3.1, 3.2, 3.3, 3.4, 3.8 and their full proofs in `PROJECT_NOTES.md` / `PROJECT_NOTES_ASTRA.md`), and independent human review of the expanded simulation and pattern-avoidance proofs in Sections 4–6.
-2. Optionally (or alternatively), mechanizing the LCT-side accounting and non-shared encoding in Lean, and running `lake comparator` with `bubblewrap` on Linux against an external challenge statement for `PatternLinear`.
-3. Replacing the placeholder author `PokomoDD` by the author's chosen name/affiliation/contact, and checking overlap with the author's more formal projects before any journal/conference/arXiv submission (the author has chosen **not** to submit to arXiv at this time).
-
-### 8. Citation and errata policy
-
-This is an informal preprint shared as a GitHub repository. If you refer to it, please cite it explicitly as an informal preprint (not peer-reviewed and not on arXiv) and include the commit hash you read:
+This manuscript is an informal preprint hosted on GitHub and is not peer-reviewed. When citing it, please specify that status and the commit hash you read:
 
 ```bibtex
-@misc{lct_triplet_bound_2026_preprint,
+@misc{lct_triplet_bound_2026,
   author       = {PokomoDD},
   title        = {Worst-Case {$\Theta(n\log n)$} Time for a Link-Cut Tree Algorithm for Common Triplet Counting: An Informal Preprint with an Explicitly Delineated Proof Boundary and Local {L}ean Re-verification},
   year         = {2026},
-  howpublished = {Informal preprint, GitHub repository (not submitted to arXiv)},
-  note         = {Joint work of the human author with AI systems; see notes/PROVENANCE\_AND\_CONTRIBUTIONS.md for exact model attributions}
+  howpublished = {Informal preprint (GitHub)},
+  url          = {https://github.com/PokomoDD/lct-triplet-bound},
+  note         = {Joint human--AI research; model and human contributions are documented in the repository}
 }
 ```
 
-**Errata / version policy:** this preprint is an informal record of an AI-assisted research process. Any substantive mathematical or implementation error discovered after release will be documented prominently in this `README.md` (and, where relevant, in a new note or revision log) with the affected theorem numbers and commit hashes, rather than silently rewriting history.
+Substantive corrections or updates will be recorded transparently in the repository's commit history and noted in this README.
 
-### 9. License
-
-Repository code and original documentation are released under the **Apache License 2.0** (see [`LICENSE`](LICENSE)). The quoted external Lean module `PatternLinear.lean` in `cslib-frontier` (adapted from Renfei Zhou's `orbitingflea/dynamically-suboptimal`) is likewise Apache-2.0 upstream; its copyright notices and attribution belong to their respective authors as recorded in Section 7.2 of the paper and `verification/README.md`.
+Repository code and documentation are released under the **Apache License 2.0** ([`LICENSE`](LICENSE)). The external Lean module `PatternLinear.lean` quoted from `cslib-frontier` is Apache-2.0 upstream, with its copyright notices and adaptation attribution retained by its respective authors as documented in `paper.pdf` §7.2 and `verification/README.md`.
